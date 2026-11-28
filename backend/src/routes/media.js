@@ -9,14 +9,17 @@ import { renderIdCard, renderJoiningLetter } from '../services/pdf.js';
 
 export const mediaRouter = Router();
 
-// ---------- Private files on Cloudinary (reporter documents): login check, then a 10-minute signed link
+// ---------- Signed-link files on Cloudinary: PDFs (public) and reporter documents (private: login check)
 mediaRouter.get('/c/:ref', optionalAuth, asyncHandler(async (req, res) => {
   if (storageProvider() !== 'cloudinary') throw ApiError.notFound('File not found');
   const ref = decodeRef(req.params.ref);
   if (!ref) throw ApiError.notFound('File not found');
-  const u = req.user;
-  if (!u || (u.role !== 'admin' && String(u._id) !== ref.o)) throw ApiError.forbidden('This file is private');
-  res.setHeader('Cache-Control', 'private, no-store');
+  if (!ref.p) {
+    const u = req.user;
+    if (!u || (u.role !== 'admin' && String(u._id) !== ref.o)) throw ApiError.forbidden('This file is private');
+  }
+  // The signed link lasts 10 minutes, so a public redirect may be cached for 5.
+  res.setHeader('Cache-Control', ref.p ? 'public, max-age=300, s-maxage=300' : 'private, no-store');
   res.redirect(302, privateFileUrl(ref));
 }));
 

@@ -3,8 +3,9 @@
  *
  *  - Cloudinary (when CLOUDINARY_URL or the three CLOUDINARY_* values are set):
  *      public images/files  -> stored on Cloudinary, the saved URL is Cloudinary's CDN address (https://res.cloudinary.com/...)
- *      private documents    -> stored as Cloudinary "private" files; the saved URL is /api/media/c/<ref>, which checks
- *                              the login and redirects to a link that expires after 10 minutes.
+ *      PDFs and private docs -> stored as Cloudinary "private" files; the saved URL is /api/media/c/<ref>, which
+ *                              redirects to a link that expires after 10 minutes (after a login check for private
+ *                              documents). Cloudinary blocks direct public PDF links on free plans; signed links work.
  *  - MongoDB GridFS (no Cloudinary keys, e.g. local development): saved URL is /api/media/<id>.
  *
  * Old /api/media/<id> links keep working after switching to Cloudinary.
@@ -71,22 +72,28 @@ function storeCloudinary(buffer, { filename, ext, isPublic, owner, kind }) {
     folder: `${CLD.folder}/${kind || 'files'}`,
     public_id: `${filename}-${Date.now().toString(36)}${resourceType === 'raw' ? `.${ext}` : ''}`,
     resource_type: resourceType,
-    type: isPublic ? 'upload' : 'private',
+    // Public pictures get a plain CDN link; PDFs and private documents are delivered through signed links.
+    type: isPublic && resourceType === 'image' ? 'upload' : 'private',
     overwrite: false,
     context: owner ? { owner: String(owner) } : undefined,
     ...(resourceType === 'image' ? { format: ext } : {}),
   };
-  return new Promise((resolve, reject) => {
-    const up = cloudinary.uploader.upload_stream(options, (err, result) => {
-      if (err || !result) {
-        console.error('[cloudinary] upload failed:', err?.message || 'no result');
-        return reject(ApiError.badRequest('The file could not be uploaded right now. Please try again.'));
-      }
-      if (isPublic) return resolve(result.secure_url);
-      resolve(`/api/media/c/${encodeRef({ id: result.public_id, rt: resourceType, f: resourceType === 'image' ? result.format : undefined, o: owner ? String(owner) : undefined })}`);
-    });
+  const attempt = () => new Promise((resolve, reject) => {
+    const up = cloudinary.uploader.upload_stream(options, (err, result) => (err || !result ? reject(err || new Error('no result')) : resolve(result)));
     up.end(buffer);
   });
+  // Retry once on a dropped connection (EPIPE / ECONNRESET / timeout); Cloudinary errors like bad keys fail at once.
+  const transient = (e) => /EPIPE|ECONNRESET|ETIMEDOUT|socket hang up|timeout/i.test(`${e?.code || ''} ${e?.message || ''}`) || e?.http_code >= 500;
+  return attempt()
+    .catch((e) => (transient(e) ? new Promise((r) => setTimeout(r, 800)).then(attempt) : Promise.reject(e)))
+    .catch((err) => {
+      console.error('[cloudinary] upload failed:', err?.message || err);
+      throw ApiError.badRequest('The file could not be uploaded right now. Please try again.');
+    })
+    .then((result) => {
+      if (isPublic && resourceType === 'image') return result.secure_url;
+      return `/api/media/c/${encodeRef({ id: result.public_id, rt: resourceType, f: resourceType === 'image' ? result.format : undefined, o: owner ? String(owner) : undefined, p: isPublic ? 1 : undefined })}`;
+    });
 }
 
 /** Short-lived (10 minute) download link for a private Cloudinary file. */
@@ -181,7 +188,7 @@ export async function deleteMedia(url) {
     if (!CLD) return undefined;
     const priv = /\/api\/media\/c\/([\w-]+)/.exec(url || '');
     const ref = priv ? decodeRef(priv[1]) : null;
-    if (ref) return await cloudinary.uploader.destroy(ref.id, { resource_type: ref.rt, type: 'private' });
+    if (ref) return await cloudinary.uploader.destroy(ref.id, { resource_type: ref.rt, type: 'private', invalidate: true });
     const pub = cloudinaryIdFromUrl(url);
     if (pub) return await cloudinary.uploader.destroy(pub.id, { resource_type: pub.rt });
   } catch {
