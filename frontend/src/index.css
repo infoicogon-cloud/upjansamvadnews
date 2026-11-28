@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Khand", "Mukta", ui-sans-serif, sans-serif;
+  --font-sans: "Mukta", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: #bb0000;
+  --color-brand-700: #8e0000;
+  --color-brand-900: #5c0000;
+  --color-brand-50: #fff2f2;
+  --color-marigold: #fdc800;
+  --color-amber: #ee9300;
+  --color-ink: #1c1c1c;
+  --color-ink-2: #2d2d2d;
+  --color-mist: #f2f3f5;
+  --color-line: #e4e4e7;
+  --color-muted: #64646b;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-white text-ink font-sans antialiased; font-size: 17px; line-height: 1.6; }
+  h1, h2, h3, h4 { @apply font-display; line-height: 1.15; }
+  :focus-visible { outline: 3px solid var(--color-marigold); outline-offset: 2px; border-radius: 2px; }
+  ::selection { background: var(--color-marigold); color: var(--color-ink); }
+  img { @apply bg-mist; }
+}
+
+/* ---- Brand motif: the slanted band from the logo ---- */
+.slant-tab {
+  @apply inline-flex items-center bg-brand text-white font-display font-semibold text-[1.35rem] leading-none pl-3 pr-7 pt-2 pb-1.5;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+.slant-rule { @apply flex items-end justify-between gap-3; border-bottom: 3px solid var(--color-marigold); }
+.kicker {
+  @apply inline-block bg-marigold text-ink font-display font-semibold text-[0.95rem] leading-none pl-2 pr-4 pt-1.5 pb-1;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.diamond { @apply inline-block size-2 rotate-45 bg-brand shrink-0; border-radius: 1px; }
+
+/* Breaking ticker */
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.ticker-track { animation: ticker var(--ticker-duration, 60s) linear infinite; }
+.ticker-track:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.live-dot { @apply inline-block size-2 rounded-full bg-brand; animation: pulse-dot 1.6s ease-in-out infinite; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+.line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Headline hover: underline in marigold rather than colour change */
+.hl { background-image: linear-gradient(var(--color-marigold), var(--color-marigold)); background-size: 0 3px; background-repeat: no-repeat; background-position: 0 100%; transition: background-size .25s ease; }
+a:hover .hl, a:focus-visible .hl { background-size: 100% 3px; }
+
+/* ---- Article body ---- */
+.prose-news { font-size: 1.16rem; line-height: 1.85; color: #222; }
+.prose-news > * + * { margin-top: 1.1em; }
+.prose-news h2 { @apply font-display text-[1.9rem] font-semibold mt-8; }
+.prose-news h3 { @apply font-display text-[1.5rem] font-semibold mt-7; }
+.prose-news a { @apply text-brand underline underline-offset-2; }
+.prose-news img { @apply w-full h-auto rounded-sm; }
+.prose-news figure figcaption { @apply text-sm text-muted mt-2; }
+.prose-news ul { @apply list-disc pl-6; }
+.prose-news ol { @apply list-decimal pl-6; }
+.prose-news blockquote { @apply border-l-4 border-brand bg-brand-50 pl-5 pr-4 py-3 font-display text-[1.45rem] leading-snug text-brand-900; }
+.prose-news iframe { @apply w-full aspect-video; }
+.prose-news table { @apply w-full border-collapse text-base; }
+.prose-news th, .prose-news td { @apply border border-line px-3 py-2; }
+
+/* Rich editor */
+.tiptap { min-height: 320px; outline: none; }
+.tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; color: #9a9aa0; pointer-events: none; height: 0; }
+
+/* Forms */
+.input { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-[0.97rem] text-ink placeholder:text-zinc-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:bg-mist; }
+.label { @apply block text-sm font-semibold text-ink-2 mb-1; }

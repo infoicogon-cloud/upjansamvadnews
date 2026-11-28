@@ -1,0 +1,19 @@
+{
+  "name": "upjansamvad-news",
+  "private": true,
+  "type": "module",
+  "description": "UP Jansamvad News - website, admin panel, reporter panel and user panel",
+  "scripts": {
+    "install:all": "npm install --prefix backend && npm install --prefix frontend",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "start": "npm start --prefix backend",
+    "seed:demo": "npm run seed:demo --prefix backend",
+    "seed:demo:clear": "npm run seed:demo:clear --prefix backend",
+    "admin": "npm --prefix backend run admin --"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
