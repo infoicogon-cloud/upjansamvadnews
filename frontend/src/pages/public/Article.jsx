@@ -1,9 +1,10 @@
+import { useEffect, useRef } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { Link, useLang, catName, articlePath } from '../../i18n';
 import { districtName } from '../../lib/constants';
 import { MapPin, Clock, Eye } from 'lucide-react';
 import { useFetch } from '../../lib/useFetch';
-import { mediaUrl } from '../../lib/api';
+import { api, mediaUrl } from '../../lib/api';
 import { fmtDateTime, youtubeEmbed, num } from '../../lib/format';
 import { StoryCard, SectionHeading } from '../../components/news/Cards';
 import ShareBar from '../../components/news/ShareBar';
@@ -20,7 +21,14 @@ export default function ArticlePage() {
   const { settings } = useSite();
   const { lang, t } = useLang();
   const { data, loading, error } = useFetch(`/public/articles/${encodeURIComponent(slug)}`);
-  const home = useFetch('/public/home');
+  const home = useFetch('/public/sidebar');
+  // Count one view per story per page visit (the story itself is served from cache).
+  const counted = useRef('');
+  useEffect(() => {
+    if (!data?.article || counted.current === slug) return;
+    counted.current = slug;
+    api.post(`/public/articles/${encodeURIComponent(slug)}/view`).catch(() => {});
+  }, [data, slug]);
   if (loading && !data) return <Spinner className="min-h-[60vh]" />;
   if (error?.status === 404) return <NotFound message={t('यह ख़बर उपलब्ध नहीं है या हटा दी गई है।', 'This story is not available or has been removed.')} />;
   if (error) return <div className="mx-auto max-w-3xl px-4 py-16 text-center text-muted">{error.message}</div>;

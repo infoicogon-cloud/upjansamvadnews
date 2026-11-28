@@ -23,7 +23,8 @@ mediaRouter.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
   res.setHeader('Content-Type', meta.contentType || 'application/octet-stream');
   res.setHeader('Content-Length', file.length);
   res.setHeader('ETag', `"${file._id}"`);
-  res.setHeader('Cache-Control', meta.isPublic ? 'public, max-age=31536000, immutable' : 'private, no-store');
+  // Media URLs never change (new upload = new id), so browsers and the CDN keep public files for a year.
+  res.setHeader('Cache-Control', meta.isPublic ? 'public, max-age=31536000, s-maxage=31536000, immutable' : 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (meta.contentType === 'application/pdf') res.setHeader('Content-Disposition', `inline; filename="${file.filename}"`);
   getBucket().openDownloadStream(_id).on('error', () => res.end()).pipe(res);

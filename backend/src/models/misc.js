@@ -16,7 +16,7 @@ const auditSchema = new Schema(
     actor: { type: Schema.Types.ObjectId, ref: 'User' },
     actorName: String,
     actorRole: String,
-    action: { type: String, index: true },
+    action: String,
     entity: String,
     entityId: String,
     summary: String,
@@ -26,21 +26,25 @@ const auditSchema = new Schema(
   { timestamps: true },
 );
 auditSchema.index({ createdAt: -1 });
+auditSchema.index({ action: 1, createdAt: -1 });
+auditSchema.index({ actor: 1, createdAt: -1 });
 export const AuditLog = mongoose.model('AuditLog', auditSchema);
 
 // ---- Reporter correction requests (official details: name, designation, district ...)
 const correctionSchema = new Schema(
   {
-    reporter: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    reporter: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     changes: Schema.Types.Mixed,
     reason: String,
-    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
     adminNote: String,
     resolvedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     resolvedAt: Date,
   },
   { timestamps: true },
 );
+correctionSchema.index({ status: 1, createdAt: -1 });
+correctionSchema.index({ reporter: 1, status: 1 });
 export const CorrectionRequest = mongoose.model('CorrectionRequest', correctionSchema);
 
 // ---- Contact form messages
@@ -55,4 +59,6 @@ const contactSchema = new Schema(
   },
   { timestamps: true },
 );
+contactSchema.index({ read: 1, createdAt: -1 });
+contactSchema.index({ createdAt: -1 });
 export const ContactMessage = mongoose.model('ContactMessage', contactSchema);

@@ -17,7 +17,7 @@ function Listing({ title, description, params, header, emptyText }) {
   const key = JSON.stringify(params);
   useEffect(() => { setPage(1); setItems([]); }, [key]);
   const { data, loading, error, reload } = useFetch('/public/articles', { params: { ...params, page, limit: 13 } });
-  const home = useFetch('/public/home');
+  const home = useFetch('/public/sidebar');
   useEffect(() => {
     if (data) setItems((prev) => (page === 1 ? data.items : [...prev, ...data.items.filter((x) => !prev.some((p) => p._id === x._id))]));
   }, [data, page]);

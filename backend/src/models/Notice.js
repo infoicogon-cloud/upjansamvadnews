@@ -20,11 +20,14 @@ const noticeSchema = new Schema(
     districts: [String],
     reporters: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     showOnWebsite: { type: Boolean, default: false },
-    status: { type: String, enum: ['active', 'inactive', 'archived'], default: 'active', index: true },
+    status: { type: String, enum: ['active', 'inactive', 'archived'], default: 'active' },
     readBy: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true },
 );
+
+noticeSchema.index({ status: 1, publishAt: -1 });
+noticeSchema.index({ status: 1, showOnWebsite: 1, eventDate: -1 });
 
 export default mongoose.model('Notice', noticeSchema);

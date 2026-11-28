@@ -6,7 +6,7 @@ const { Schema } = mongoose;
 const issuedDocumentSchema = new Schema(
   {
     type: { type: String, enum: ['idcard', 'letter'], required: true },
-    reporter: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    reporter: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     version: { type: Number, default: 1 },
     number: String, // card number or letter reference number
     data: Schema.Types.Mixed, // snapshot used to render the PDF
@@ -15,5 +15,7 @@ const issuedDocumentSchema = new Schema(
   },
   { timestamps: true },
 );
+
+issuedDocumentSchema.index({ reporter: 1, type: 1, version: -1 });
 
 export default mongoose.model('IssuedDocument', issuedDocumentSchema);

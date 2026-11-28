@@ -11,7 +11,9 @@
     "seed:demo": "node src/scripts/seedDemo.js",
     "seed:demo:clear": "node src/scripts/seedDemo.js --clear",
     "admin": "node src/scripts/admin.js",
-    "admin:prod": "NODE_ENV=production node src/scripts/admin.js"
+    "admin:prod": "NODE_ENV=production node src/scripts/admin.js",
+    "db:indexes": "node src/scripts/dbIndexes.js",
+    "db:indexes:prod": "NODE_ENV=production node src/scripts/dbIndexes.js"
   },
   "engines": {
     "node": ">=20"

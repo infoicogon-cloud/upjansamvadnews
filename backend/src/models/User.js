@@ -35,12 +35,11 @@ const userSchema = new Schema(
     email: { type: String, trim: true, lowercase: true },
     mobile: { type: String, trim: true },
     password: { type: String, required: true, select: false },
-    role: { type: String, enum: ['user', 'reporter', 'admin'], default: 'user', index: true },
+    role: { type: String, enum: ['user', 'reporter', 'admin'], default: 'user' },
     status: {
       type: String,
       enum: ['pending', 'active', 'rejected', 'inactive', 'suspended', 'blocked'],
       default: 'active',
-      index: true,
     },
     avatar: String,
     reporter: reporterSchema,
@@ -57,11 +56,14 @@ const userSchema = new Schema(
       expires: Date,
     },
     lastLoginAt: Date,
+    notificationsReadAt: Date, // broadcast notifications older than this count as read
     consentAt: Date,
   },
   { timestamps: true },
 );
 
+userSchema.index({ role: 1, status: 1, createdAt: -1 }); // admin user / reporter lists and counts
+userSchema.index({ role: 1, createdAt: -1 });
 userSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 userSchema.index({ mobile: 1 }, { unique: true, partialFilterExpression: { mobile: { $type: 'string' } } });
 userSchema.index(

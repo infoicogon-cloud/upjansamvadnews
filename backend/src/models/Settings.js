@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const settingsSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'site', unique: true },
+    dbVersion: { type: Number, default: 0 }, // see scripts/bootstrap.js
     // Branding & contact
     siteName: { type: String, default: 'UP Jansamvad News' },
     siteNameHi: { type: String, default: 'यूपी जनसंवाद न्यूज़' },

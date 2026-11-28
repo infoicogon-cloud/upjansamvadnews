@@ -20,4 +20,6 @@ const adSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+adSchema.index({ active: 1, order: 1 });
+
 export default mongoose.model('Ad', adSchema);

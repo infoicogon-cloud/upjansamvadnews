@@ -22,6 +22,7 @@ import adminReporters, { corrections } from './routes/admin/reporters.js';
 import adminManage from './routes/admin/manage.js';
 import { seoRouter, frontendHandler } from './routes/seo.js';
 import { runDueJobs } from './jobs/scheduler.js';
+import { clearMemo } from './utils/cache.js';
 
 export function createApp() {
   const app = express();
@@ -54,6 +55,12 @@ export function createApp() {
   app.get('/api/health', (_req, res) => res.json({ ok: true, db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', time: new Date() }));
 
   app.use('/api', originCheck, rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: true, legacyHeaders: false }));
+
+  // Any successful change from the admin or reporter panel clears the in-memory public cache.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && /^\/api\/(admin|reporter)\b/.test(req.path)) res.on('finish', () => { if (res.statusCode < 400) clearMemo(); });
+    next();
+  });
 
   // Serverless hosting has no background timer: run due jobs (scheduled stories, poll closing) on requests.
   if (env.SERVERLESS) app.use(async (_req, _res, next) => { await runDueJobs(); next(); });

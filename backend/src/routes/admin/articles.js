@@ -22,7 +22,7 @@ export function articleFilter(q) {
   if (q.status) filter.status = { $in: String(q.status).split(',').filter((s) => ARTICLE_STATUSES.includes(s)) };
   if (q.category && mongoose.isValidObjectId(q.category)) filter.$or = [{ category: q.category }, { subcategory: q.category }];
   if (q.author && mongoose.isValidObjectId(q.author)) filter.author = q.author;
-  if (q.district) filter.district = new RegExp(`^${escapeRegex(q.district)}$`, 'i');
+  if (q.district) filter.district = String(q.district);
   if (q.q) filter.title = new RegExp(escapeRegex(q.q), 'i');
   if (['hi', 'en'].includes(q.language)) filter.language = q.language;
   if (q.breaking === 'true') filter.isBreaking = true;

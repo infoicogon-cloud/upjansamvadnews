@@ -1,7 +1,10 @@
+import mongoose from 'mongoose';
+import '../models/all.js';
 import User from '../models/User.js';
 import Article from '../models/Article.js';
+import Notification from '../models/Notification.js';
 import Category from '../models/Category.js';
-import { getSettings } from '../models/Settings.js';
+import Settings, { getSettings, clearSettingsCache } from '../models/Settings.js';
 import { env } from '../config/env.js';
 
 export const DEFAULT_CATEGORIES = [
@@ -17,6 +20,36 @@ export const DEFAULT_CATEGORIES = [
   { name: 'मनोरंजन', nameEn: 'Entertainment', slug: 'entertainment', description: 'सिनेमा, टीवी और संस्कृति', descriptionEn: 'Cinema, TV and culture' },
   { name: 'बिज़नेस-टेक', nameEn: 'Business & Technology', slug: 'business-technology', description: 'कारोबार, अर्थव्यवस्था, विज्ञान और तकनीक', descriptionEn: 'Business, economy, science and technology' },
 ];
+
+/**
+ * Bump DB_VERSION whenever indexes or one-time data fixes change. The work below then runs once
+ * (recorded in settings.dbVersion) instead of on every start, which keeps Vercel cold starts fast.
+ */
+export const DB_VERSION = 3;
+
+export async function maintainDatabase({ force = false } = {}) {
+  const settings = await getSettings({ fresh: true });
+  if (!force && (settings.dbVersion || 0) >= DB_VERSION) return false;
+  const t = Date.now();
+  // Data fixes (idempotent)
+  await Article.updateMany({ language: { $exists: false } }, { $set: { language: 'hi' } });
+  await Article.updateMany({ videoUrl: { $nin: [null, ''] }, hasVideo: { $ne: true } }, { $set: { hasVideo: true } });
+  // Broadcast notifications no longer keep a list of every reader (see routes/notifications.js).
+  await Notification.updateMany({ audience: { $ne: 'user' }, 'readBy.0': { $exists: true } }, { $unset: { readBy: 1 } });
+  for (const c of DEFAULT_CATEGORIES) {
+    // eslint-disable-next-line no-await-in-loop
+    if (c.descriptionEn) await Category.updateOne({ slug: c.slug, descriptionEn: { $in: [null, ''] } }, { $set: { descriptionEn: c.descriptionEn } });
+  }
+  // Create the indexes defined in the models and drop old ones that are no longer used.
+  for (const name of mongoose.modelNames()) {
+    // eslint-disable-next-line no-await-in-loop
+    await mongoose.model(name).syncIndexes();
+  }
+  await Settings.updateOne({ key: 'site' }, { $set: { dbVersion: DB_VERSION } });
+  clearSettingsCache();
+  console.log(`[db] Database updated to version ${DB_VERSION} in ${Date.now() - t} ms (indexes synced)`);
+  return true;
+}
 
 /** Runs on every start: creates settings, the default categories and the first admin if they are missing. */
 export async function ensureBaseData() {
@@ -35,13 +68,7 @@ export async function ensureBaseData() {
     console.log('[bootstrap] Default categories created');
   }
 
-  // Bilingual upgrade: stories saved before the English edition existed are Hindi,
-  // and default categories get their English descriptions.
-  await Article.updateMany({ language: { $exists: false } }, { $set: { language: 'hi' } });
-  for (const c of DEFAULT_CATEGORIES) {
-    // eslint-disable-next-line no-await-in-loop
-    if (c.descriptionEn) await Category.updateOne({ slug: c.slug, descriptionEn: { $in: [null, ''] } }, { $set: { descriptionEn: c.descriptionEn } });
-  }
+  await maintainDatabase();
 
   // Administrator accounts are stored in the database (bcrypt-hashed). Manage them with `npm run admin`.
   // ADMIN_EMAIL / ADMIN_PASSWORD in .env are only a one-time fallback for a brand-new, empty database.

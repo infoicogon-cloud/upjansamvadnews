@@ -1,3 +1,4 @@
+import { cdn } from '../utils/cache.js';
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import rateLimit from 'express-rate-limit';
@@ -15,7 +16,7 @@ import { audit } from '../utils/audit.js';
 // ------------------------------------------------------------------ public
 export const publicComments = Router();
 
-publicComments.get('/', asyncHandler(async (req, res) => {
+publicComments.get('/', cdn(15, 120), asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.query.article)) throw ApiError.badRequest('Article is required');
   const { page, limit, skip } = paginate(req.query, { defLimit: 20 });
   const filter = { article: req.query.article, status: 'approved' };

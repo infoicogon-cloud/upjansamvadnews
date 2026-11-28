@@ -29,14 +29,15 @@ const articleSchema = new Schema(
     featuredImageCaption: String,
     images: [String],
     videoUrl: String,
+    hasVideo: { type: Boolean, default: false }, // set on save; lets the video section use an index
     location: String,
-    district: { type: String, index: true },
+    district: String,
     tags: [{ type: String, trim: true }],
     seoTitle: String,
     seoDescription: String,
     author: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     authorName: String, // optional byline override
-    status: { type: String, enum: ARTICLE_STATUSES, default: 'draft', index: true },
+    status: { type: String, enum: ARTICLE_STATUSES, default: 'draft' },
     reviewNote: String, // admin feedback / rejection reason
     publishedAt: { type: Date, default: Date.now }, // shown publication date (admin may change); future + scheduled = scheduled
     submittedAt: Date,
@@ -49,12 +50,37 @@ const articleSchema = new Schema(
   { timestamps: true },
 );
 
-articleSchema.index({ status: 1, publishedAt: -1 });
-articleSchema.index({ language: 1, status: 1, publishedAt: -1 });
-articleSchema.index({ category: 1, status: 1, publishedAt: -1 });
-articleSchema.index({ subcategory: 1, status: 1, publishedAt: -1 });
-articleSchema.index({ author: 1, status: 1, updatedAt: -1 });
-articleSchema.index({ tags: 1 });
+/*
+ * Indexes follow the "equality → sort → range" order of the real queries, so each public page reads
+ * only the stories it shows, however large the collection grows.
+ * Public pages always filter by language + status 'published' and sort by publishedAt (newest first).
+ */
+const live = { partialFilterExpression: { status: 'published' } };
+articleSchema.index({ language: 1, status: 1, publishedAt: -1 }); // home, latest, listings, sitemap
+articleSchema.index({ language: 1, category: 1, publishedAt: -1 }, live); // category pages + home sections
+articleSchema.index({ language: 1, subcategory: 1, publishedAt: -1 }, live); // sub-category pages
+articleSchema.index({ language: 1, district: 1, publishedAt: -1 }, live); // district pages + district counts
+articleSchema.index({ language: 1, tags: 1, publishedAt: -1 }, live); // tag pages
+articleSchema.index({ language: 1, author: 1, publishedAt: -1 }, live); // author pages
+articleSchema.index({ language: 1, publishedAt: -1 }, { partialFilterExpression: { status: 'published', isBreaking: true } }); // breaking ticker
+articleSchema.index({ language: 1, publishedAt: -1 }, { name: 'featured_live', partialFilterExpression: { status: 'published', isFeatured: true } });
+articleSchema.index({ language: 1, publishedAt: -1 }, { name: 'video_live', partialFilterExpression: { status: 'published', hasVideo: true } });
+articleSchema.index({ status: 1, publishedAt: -1 }); // admin lists, scheduler (status 'scheduled' + due time)
+articleSchema.index({ status: 1, views: -1 }); // admin "most read"
+articleSchema.index({ status: 1, updatedAt: -1 }); // admin article list / approval queue
+articleSchema.index({ author: 1, updatedAt: -1 }); // reporter "my articles"
+articleSchema.index({ category: 1 }); // admin category filter / safe category delete
+articleSchema.index({ subcategory: 1 });
+// Full-text search (title weighted highest). 'none' = no stemming, so Hindi and English words both match exactly.
+articleSchema.index(
+  { language: 1, title: 'text', summary: 'text', tags: 'text', location: 'text', district: 'text' },
+  { name: 'search_text', default_language: 'none', language_override: 'textLang', weights: { title: 10, tags: 6, location: 3, district: 3, summary: 2 } },
+);
+
+articleSchema.pre('save', function setFlags(next) {
+  this.hasVideo = Boolean(this.videoUrl && String(this.videoUrl).trim());
+  next();
+});
 
 articleSchema.methods.log = function log(action, user, note) {
   this.history.push({ action, status: this.status, by: user?._id, byName: user?.name, note });

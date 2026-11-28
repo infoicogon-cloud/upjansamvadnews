@@ -101,6 +101,15 @@ How it runs on Vercel:
 - Scheduled stories go live and polls close on the first visit after their time.
 - Uploads are limited to 4 MB per request, and photos are resized in the browser before upload.
 
+## 3c. Speed as the site grows
+
+- **Indexes:** every public page, search and admin list is backed by an index matched to its query, so a page reads only the stories it shows. Tested with 60,000 stories: listing queries dropped from 60,000 documents read to about 14 (15–56× faster), and stay flat as data grows.
+- **Search** uses a full-text index (Hindi and English). When no whole word matches, it falls back to part-of-word matching on the last year's headlines.
+- **Caching:** public API responses carry CDN cache headers (home 30 s, story 60 s, categories 2 min, district counts 5 min, images 1 year). Each server instance also keeps a short in-memory copy, which is cleared as soon as anything is changed in the admin or reporter panel. The browser reuses website data for 30 s while visitors move between pages.
+- **Story views** are counted by a separate request (`POST /api/public/articles/:slug/view`), so story pages can be cached.
+- **Notifications** don't store a list of readers on site-wide notices. Expired notifications are deleted automatically.
+- **Database upgrades** run once per version (`DB_VERSION` in `backend/src/scripts/bootstrap.js`), not on every start. Bump the number when you add or change an index. To rebuild indexes by hand: `npm run db:indexes` (development) or `npm run db:indexes:prod`.
+
 ## 4. Go live (single server — simplest)
 
 ```bash

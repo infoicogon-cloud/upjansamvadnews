@@ -14,6 +14,7 @@ const abs = (u) => (!u ? '' : /^https?:\/\//.test(u) ? u : `${env.SITE_URL}${u.s
 export const seoRouter = Router();
 
 seoRouter.get('/robots.txt', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
   res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /reporter\nDisallow: /account\nDisallow: /api/\nSitemap: ${env.SITE_URL}/sitemap.xml\n`);
 });
 
@@ -33,6 +34,7 @@ seoRouter.get('/sitemap.xml', async (_req, res, next) => {
       ]),
       ...articles.map((a) => ({ loc: `${env.SITE_URL}${articlePath(a)}`, lastmod: a.updatedAt, priority: '0.7' })),
     ];
+    res.set('Cache-Control', 'public, max-age=0, s-maxage=900, stale-while-revalidate=86400');
     res.type('application/xml').send(
       `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
         .map((u) => `<url><loc>${esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${new Date(u.lastmod).toISOString()}</lastmod>` : ''}${u.changefreq ? `<changefreq>${u.changefreq}</changefreq>` : ''}${u.priority ? `<priority>${u.priority}</priority>` : ''}</url>`)
@@ -101,7 +103,8 @@ export function frontendHandler() {
         .replace(/<title>.*?<\/title>/s, `<title>${esc(meta.title)}</title>`)
         .replace(/<meta name="description"[^>]*>/, '')
         .replace('</head>', `    ${tags}\n  </head>`);
-      res.setHeader('Cache-Control', 'no-cache');
+      // Browsers always revalidate; the CDN keeps the page (with its share-preview tags) for a few minutes.
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
       res.type('html').send(html);
     } catch (e) {
       next(e);

@@ -10,7 +10,7 @@ const pollSchema = new Schema(
     options: [{ text: { type: String, required: true }, votes: { type: Number, default: 0 } }],
     startAt: { type: Date, default: Date.now },
     endAt: Date,
-    status: { type: String, enum: ['draft', 'active', 'paused', 'closed', 'archived'], default: 'draft', index: true },
+    status: { type: String, enum: ['draft', 'active', 'paused', 'closed', 'archived'], default: 'draft' },
     resultVisibility: { type: String, enum: ['always', 'after_vote', 'after_close'], default: 'after_vote' },
     requireLogin: { type: Boolean, default: false },
     totalVotes: { type: Number, default: 0 },
@@ -20,6 +20,8 @@ const pollSchema = new Schema(
   },
   { timestamps: true },
 );
+
+pollSchema.index({ status: 1, createdAt: -1 });
 
 export default mongoose.model('Poll', pollSchema);
 
