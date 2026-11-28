@@ -108,6 +108,7 @@ How it runs on Vercel:
 - **Caching:** public API responses carry CDN cache headers (home 30 s, story 60 s, categories 2 min, district counts 5 min, images 1 year). Each server instance also keeps a short in-memory copy, which is cleared as soon as anything is changed in the admin or reporter panel. The browser reuses website data for 30 s while visitors move between pages.
 - **Story views** are counted by a separate request (`POST /api/public/articles/:slug/view`), so story pages can be cached.
 - **Notifications** don't store a list of readers on site-wide notices. Expired notifications are deleted automatically.
+- **Server region:** `vercel.json` runs the API in Mumbai (`bom1`), the same region as the MongoDB Atlas cluster. If you move the database to another region, change this to match.
 - **Database upgrades** run once per version (`DB_VERSION` in `backend/src/scripts/bootstrap.js`), not on every start. Bump the number when you add or change an index. To rebuild indexes by hand: `npm run db:indexes` (development) or `npm run db:indexes:prod`.
 
 ## 4. Go live (single server — simplest)
