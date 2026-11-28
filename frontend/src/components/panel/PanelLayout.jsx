@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { Menu, X, LogOut, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from '../layout/NotificationBell';
@@ -13,6 +13,19 @@ export default function PanelLayout({ menu, title, accent = 'brand' }) {
   const nav = useNavigate();
   useEffect(() => setOpen(false), [loc.pathname]);
 
+  // NavLink ignores the query string, so "/admin/reporters" and "/admin/reporters?status=pending" would both light up.
+  // An item is active when its path matches and, if it has a query, every query value matches too.
+  // A plain item yields to a sibling whose query matches the current page.
+  const current = new URLSearchParams(loc.search);
+  const queryMatches = (q) => [...new URLSearchParams(q)].every(([k, v]) => current.get(k) === v);
+  const isActive = (m) => {
+    const [path, query] = m.to.split('?');
+    const pathOk = m.end || query ? loc.pathname === path : loc.pathname === path || loc.pathname.startsWith(`${path}/`);
+    if (!pathOk) return false;
+    if (query) return queryMatches(query);
+    return !menu.some((o) => o !== m && o.to?.startsWith(`${path}?`) && queryMatches(o.to.split('?')[1]));
+  };
+
   const Side = (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
@@ -24,12 +37,12 @@ export default function PanelLayout({ menu, title, accent = 'brand' }) {
           m.section ? (
             <p key={`s-${i}`} className="mt-4 px-3 pb-1 text-[0.7rem] font-semibold text-white/40">{m.section}</p>
           ) : (
-            <NavLink key={m.to} to={m.to} end={m.end}
-              className={({ isActive }) => cx('mb-0.5 flex items-center gap-3 rounded-md px-3 py-2 text-[0.93rem] font-medium transition-colors', isActive ? 'bg-brand text-white' : 'text-white/75 hover:bg-white/8 hover:text-white')}>
+            <Link key={m.to} to={m.to} aria-current={isActive(m) ? 'page' : undefined}
+              className={cx('mb-0.5 flex items-center gap-3 rounded-md px-3 py-2 text-[0.93rem] font-medium transition-colors', isActive(m) ? 'bg-brand text-white' : 'text-white/75 hover:bg-white/8 hover:text-white')}>
               {m.icon && <m.icon className="size-[18px] shrink-0" />}
               <span className="flex-1 truncate">{m.label}</span>
               {m.badge > 0 && <span className="rounded-full bg-marigold px-1.5 text-xs font-bold text-ink">{m.badge}</span>}
-            </NavLink>
+            </Link>
           ),
         )}
       </nav>
