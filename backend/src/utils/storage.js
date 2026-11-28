@@ -1,6 +1,24 @@
+/**
+ * File storage for uploads (images, reporter documents, notice attachments).
+ *
+ *  - Cloudinary (when CLOUDINARY_URL or the three CLOUDINARY_* values are set):
+ *      public images/files  -> stored on Cloudinary, the saved URL is Cloudinary's CDN address (https://res.cloudinary.com/...)
+ *      private documents    -> stored as Cloudinary "private" files; the saved URL is /api/media/c/<ref>, which checks
+ *                              the login and redirects to a link that expires after 10 minutes.
+ *  - MongoDB GridFS (no Cloudinary keys, e.g. local development): saved URL is /api/media/<id>.
+ *
+ * Old /api/media/<id> links keep working after switching to Cloudinary.
+ * Every upload is checked by its real file signature and images are resized + converted to WebP first.
+ */
 import mongoose from 'mongoose';
 import sharp from 'sharp';
+import { v2 as cloudinary } from 'cloudinary';
+import { env } from '../config/env.js';
 import { ApiError } from './ApiError.js';
+
+const CLD = env.CLOUDINARY;
+if (CLD) cloudinary.config({ cloud_name: CLD.cloudName, api_key: CLD.apiKey, api_secret: CLD.apiSecret, secure: true });
+export const storageProvider = () => (CLD ? 'cloudinary' : 'mongodb');
 
 let bucket;
 export function getBucket() {
@@ -21,7 +39,10 @@ export function sniff(buffer) {
   return SIGNATURES.find((s) => buffer && buffer.length > 12 && s.test(buffer)) || null;
 }
 
-function store(buffer, { filename, contentType, isPublic, owner, kind }) {
+const safeName = (name, fallback) => (name || fallback).replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || fallback;
+
+// ------------------------------------------------------------------ GridFS
+function storeGridFS(buffer, { filename, contentType, isPublic, owner, kind }) {
   return new Promise((resolve, reject) => {
     const up = getBucket().openUploadStream(filename, {
       metadata: { contentType, isPublic, owner: owner ? String(owner) : undefined, kind },
@@ -31,8 +52,57 @@ function store(buffer, { filename, contentType, isPublic, owner, kind }) {
   });
 }
 
+// ------------------------------------------------------------------ Cloudinary
+// Reference for private files, kept in our own URL: base64url(JSON) of what is needed to sign a download link.
+const encodeRef = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+export const decodeRef = (s) => {
+  try {
+    const o = JSON.parse(Buffer.from(String(s), 'base64url').toString('utf8'));
+    return o && typeof o.id === 'string' && ['image', 'raw'].includes(o.rt) ? o : null;
+  } catch {
+    return null;
+  }
+};
+
+function storeCloudinary(buffer, { filename, ext, isPublic, owner, kind }) {
+  // PDFs are stored as "raw" files (Cloudinary blocks PDF delivery as images on free plans); pictures as images.
+  const resourceType = ext === 'pdf' ? 'raw' : 'image';
+  const options = {
+    folder: `${CLD.folder}/${kind || 'files'}`,
+    public_id: `${filename}-${Date.now().toString(36)}${resourceType === 'raw' ? `.${ext}` : ''}`,
+    resource_type: resourceType,
+    type: isPublic ? 'upload' : 'private',
+    overwrite: false,
+    context: owner ? { owner: String(owner) } : undefined,
+    ...(resourceType === 'image' ? { format: ext } : {}),
+  };
+  return new Promise((resolve, reject) => {
+    const up = cloudinary.uploader.upload_stream(options, (err, result) => {
+      if (err || !result) {
+        console.error('[cloudinary] upload failed:', err?.message || 'no result');
+        return reject(ApiError.badRequest('The file could not be uploaded right now. Please try again.'));
+      }
+      if (isPublic) return resolve(result.secure_url);
+      resolve(`/api/media/c/${encodeRef({ id: result.public_id, rt: resourceType, f: resourceType === 'image' ? result.format : undefined, o: owner ? String(owner) : undefined })}`);
+    });
+    up.end(buffer);
+  });
+}
+
+/** Short-lived (10 minute) download link for a private Cloudinary file. */
+export function privateFileUrl(ref) {
+  return cloudinary.utils.private_download_url(ref.id, ref.f || '', {
+    resource_type: ref.rt,
+    type: 'private',
+    expires_at: Math.floor(Date.now() / 1000) + 600,
+  });
+}
+
+const store = (buffer, meta) => (CLD ? storeCloudinary(buffer, meta) : storeGridFS(buffer, meta));
+
+// ------------------------------------------------------------------ public API
 /**
- * Validates, optimises (resize + WebP) and stores an uploaded image. Returns its public URL.
+ * Validates, optimises (resize + WebP) and stores an uploaded image. Returns its URL.
  * maxWidth keeps large camera photos light for fast page loads.
  */
 export async function saveImage(file, { maxWidth = 1600, owner, kind = 'image', isPublic = true, quality = 80 } = {}) {
@@ -49,8 +119,8 @@ export async function saveImage(file, { maxWidth = 1600, owner, kind = 'image', 
   } catch {
     throw ApiError.badRequest('The image file is damaged or unsupported');
   }
-  const base = (file.originalname || 'image').replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').slice(0, 40);
-  return store(out, { filename: `${base}.webp`, contentType: 'image/webp', isPublic, owner, kind });
+  const base = safeName(file.originalname, 'image');
+  return store(out, { filename: base, ext: 'webp', contentType: 'image/webp', isPublic, owner, kind });
 }
 
 /** Stores a document (PDF or image) as-is after verifying its signature. */
@@ -58,8 +128,8 @@ export async function saveDocument(file, { owner, kind = 'document', isPublic = 
   if (!file?.buffer) throw ApiError.badRequest('No file received');
   const sig = sniff(file.buffer);
   if (!sig) throw ApiError.badRequest('Only PDF or image documents are allowed');
-  const base = (file.originalname || 'document').replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').slice(0, 40);
-  return store(file.buffer, { filename: `${base}.${sig.ext}`, contentType: sig.type, isPublic, owner, kind });
+  const base = safeName(file.originalname, 'document');
+  return store(file.buffer, { filename: base, ext: sig.ext, contentType: sig.type, isPublic, owner, kind });
 }
 
 export function mediaIdFromUrl(url) {
@@ -76,12 +146,12 @@ export async function readMedia(url) {
     for await (const c of stream) chunks.push(c);
     return Buffer.concat(chunks);
   }
-  if (/^https?:\/\//.test(url)) {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    return Buffer.from(await r.arrayBuffer());
-  }
-  return null;
+  const ref = CLD && /\/api\/media\/c\/([\w-]+)/.exec(url);
+  const target = ref ? privateFileUrl(decodeRef(ref[1])) : /^https?:\/\//.test(url) ? url : null;
+  if (!target) return null;
+  const r = await fetch(target);
+  if (!r.ok) return null;
+  return Buffer.from(await r.arrayBuffer());
 }
 
 /** Converts any stored image into PNG (PDFKit cannot draw WebP). */
@@ -95,12 +165,27 @@ export async function readImageForPdf(url) {
   }
 }
 
+/** Public id + type of a Cloudinary delivery URL (for deleting). */
+function cloudinaryIdFromUrl(url) {
+  const m = /res\.cloudinary\.com\/[^/]+\/(image|raw)\/upload\/(?:[^/]+\/)*?(?:v\d+\/)(.+)$/.exec(url || '');
+  if (!m) return null;
+  const rt = m[1];
+  const id = rt === 'image' ? m[2].replace(/\.[^./]+$/, '') : m[2];
+  return { rt, id: decodeURIComponent(id) };
+}
+
 export async function deleteMedia(url) {
-  const id = mediaIdFromUrl(url);
-  if (!id) return;
   try {
-    await getBucket().delete(new mongoose.Types.ObjectId(id));
+    const id = mediaIdFromUrl(url);
+    if (id) return await getBucket().delete(new mongoose.Types.ObjectId(id));
+    if (!CLD) return undefined;
+    const priv = /\/api\/media\/c\/([\w-]+)/.exec(url || '');
+    const ref = priv ? decodeRef(priv[1]) : null;
+    if (ref) return await cloudinary.uploader.destroy(ref.id, { resource_type: ref.rt, type: 'private' });
+    const pub = cloudinaryIdFromUrl(url);
+    if (pub) return await cloudinary.uploader.destroy(pub.id, { resource_type: pub.rt });
   } catch {
     /* already gone */
   }
+  return undefined;
 }

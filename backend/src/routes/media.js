@@ -1,14 +1,26 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import { getBucket, saveImage, saveDocument } from '../utils/storage.js';
+import { getBucket, saveImage, saveDocument, decodeRef, privateFileUrl, storageProvider } from '../utils/storage.js';
 import IssuedDocument from '../models/IssuedDocument.js';
 import { asyncHandler, ApiError } from '../utils/ApiError.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/auth.js';
 import { imageUpload, docUpload } from '../middleware/upload.js';
 import { renderIdCard, renderJoiningLetter } from '../services/pdf.js';
 
-// ---------- Serve stored media from GridFS
 export const mediaRouter = Router();
+
+// ---------- Private files on Cloudinary (reporter documents): login check, then a 10-minute signed link
+mediaRouter.get('/c/:ref', optionalAuth, asyncHandler(async (req, res) => {
+  if (storageProvider() !== 'cloudinary') throw ApiError.notFound('File not found');
+  const ref = decodeRef(req.params.ref);
+  if (!ref) throw ApiError.notFound('File not found');
+  const u = req.user;
+  if (!u || (u.role !== 'admin' && String(u._id) !== ref.o)) throw ApiError.forbidden('This file is private');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.redirect(302, privateFileUrl(ref));
+}));
+
+// ---------- Serve stored media from GridFS (uploads made without Cloudinary, and older files)
 mediaRouter.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.notFound();
   const _id = new mongoose.Types.ObjectId(req.params.id);

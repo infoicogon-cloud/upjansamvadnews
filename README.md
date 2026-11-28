@@ -101,6 +101,21 @@ How it runs on Vercel:
 - Scheduled stories go live and polls close on the first visit after their time.
 - Uploads are limited to 4 MB per request, and photos are resized in the browser before upload.
 
+## 3b-2. Image and file uploads (Cloudinary)
+
+When `CLOUDINARY_URL` is set (in `backend/.env`, `backend/.env.production` and Vercel's Environment Variables), every upload goes to Cloudinary:
+
+| Upload | Cloudinary folder | Access |
+|---|---|---|
+| Story photos, gallery, ads, popups, logo, signature, stamp | `upjansamvad/image`, `upjansamvad/ad` … | Public CDN link (`https://res.cloudinary.com/...`) |
+| Reporter photos, profile pictures | `upjansamvad/reporter-photo`, `upjansamvad/avatar` | Public CDN link |
+| Notice attachments (PDF / image) | `upjansamvad/attachment` | Public link |
+| Reporter ID documents (Aadhaar, PAN …) | `upjansamvad/reporter-document` | **Private.** Opened through `/api/media/c/…`, which checks the login (admin or the reporter) and gives a link that expires after 10 minutes |
+
+- Images are still resized and converted to WebP before upload, so they use little Cloudinary storage and bandwidth.
+- Without Cloudinary keys (e.g. local development), uploads are stored in MongoDB (GridFS) as before.
+- Files uploaded earlier keep working, because old `/api/media/<id>` links are still served.
+
 ## 3c. Speed as the site grows
 
 - **Indexes:** every public page, search and admin list is backed by an index matched to its query, so a page reads only the stories it shows. Tested with 60,000 stories: listing queries dropped from 60,000 documents read to about 14 (15–56× faster), and stay flat as data grows.

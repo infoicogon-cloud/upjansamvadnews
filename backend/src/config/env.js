@@ -23,6 +23,20 @@ if (missing.length) {
   process.exit(1);
 }
 
+/** Cloudinary: either CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name> or the three separate values. */
+function cloudinaryConfig() {
+  let cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  let apiKey = process.env.CLOUDINARY_API_KEY;
+  let apiSecret = process.env.CLOUDINARY_API_SECRET;
+  const url = process.env.CLOUDINARY_URL;
+  if (url && (!cloudName || !apiKey || !apiSecret)) {
+    const m = /^cloudinary:\/\/([^:]+):([^@]+)@(.+)$/.exec(url.trim());
+    if (m) [, apiKey, apiSecret, cloudName] = m;
+  }
+  if (!cloudName || !apiKey || !apiSecret) return null;
+  return { cloudName: cloudName.trim(), apiKey: apiKey.trim(), apiSecret: apiSecret.trim(), folder: (process.env.CLOUDINARY_FOLDER || 'upjansamvad').replace(/^\/+|\/+$/g, '') };
+}
+
 const bool = (v, d = false) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(String(v).toLowerCase()));
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -51,6 +65,8 @@ export const env = {
   SERVE_FRONTEND: bool(process.env.SERVE_FRONTEND, false),
   FRONTEND_DIST: process.env.FRONTEND_DIST || '../frontend/dist',
   TRUST_PROXY: process.env.TRUST_PROXY || (isProd ? '1' : '0'),
+  // Uploaded images and files go to Cloudinary when configured, otherwise into MongoDB (GridFS).
+  CLOUDINARY: cloudinaryConfig(),
   // Set automatically on Vercel. Requests there are limited to about 4.5 MB and there is no always-on server.
   SERVERLESS: Boolean(process.env.VERCEL),
 };
