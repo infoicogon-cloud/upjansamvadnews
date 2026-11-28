@@ -35,5 +35,8 @@
     "sanitize-html": "^2.18.2",
     "sharp": "^0.35.5",
     "zod": "^4.6.7"
+  },
+  "overrides": {
+    "htmlparser2": "^10.1.0"
   }
 }
