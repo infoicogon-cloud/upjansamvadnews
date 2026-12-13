@@ -9,6 +9,7 @@ import { todayHi } from '../../lib/format';
 import NotificationBell from './NotificationBell';
 import SocialLinks from './SocialLinks';
 import TotalViews from './TotalViews';
+import SiteLogo from './SiteLogo';
 import { cx } from '../ui';
 
 function SearchBox({ className, onDone, autoFocus }) {
@@ -95,7 +96,7 @@ export default function Header() {
           <div className="flex items-center gap-2">
             <button type="button" className="rounded p-1.5 hover:bg-mist lg:hidden" onClick={() => setDrawer(true)} aria-label={t('मेनू खोलें', 'Open menu')}><Menu className="size-6" /></button>
             <Link to="/" aria-label={`${settings.siteName} - ${t('होम', 'Home')}`} className="block">
-              <img src={settings.logo || '/logo.png'} alt={settings.siteName} className="h-12 w-auto bg-transparent sm:h-[68px]" width="176" height="68" />
+              <SiteLogo className="h-16 w-auto rounded-md sm:h-[88px]" />
             </Link>
           </div>
           <div className="hidden flex-1 justify-center px-6 md:flex"><SearchBox className="w-full max-w-md" /></div>
@@ -146,7 +147,7 @@ export default function Header() {
         <div className="fixed inset-0 z-[70] bg-black/50 lg:hidden" onMouseDown={(e) => e.target === e.currentTarget && setDrawer(false)}>
           <div className="h-full w-[82vw] max-w-sm overflow-y-auto bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b-[3px] border-marigold bg-brand px-4 py-3">
-              <img src="/logo.png" alt="" className="h-10 bg-transparent" />
+              <SiteLogo alt="" className="h-12 w-auto rounded" />
               <button type="button" onClick={() => setDrawer(false)} aria-label="Close menu" className="rounded p-1 text-white hover:bg-white/10"><X className="size-6" /></button>
             </div>
             <div className="border-b border-line px-5 py-3"><LanguageSwitch tone="light" className="w-fit text-[0.95rem]" /></div>

@@ -42,7 +42,7 @@ export default function ArticlePage() {
     '@context': 'https://schema.org', '@type': 'NewsArticle', headline: a.title, description: a.summary, inLanguage: lang === 'en' ? 'en-IN' : 'hi-IN',
     image: a.featuredImage ? [new URL(mediaUrl(a.featuredImage), window.location.origin).href] : undefined,
     datePublished: a.publishedAt, dateModified: a.updatedAt, author: byline ? [{ '@type': 'Person', name: byline }] : undefined,
-    publisher: { '@type': 'Organization', name: settings.siteName, logo: { '@type': 'ImageObject', url: `${window.location.origin}/logo.png` } },
+    publisher: { '@type': 'Organization', name: settings.siteName, logo: { '@type': 'ImageObject', url: `${window.location.origin}/logo-static.png` } },
     mainEntityOfPage: url,
   };
 

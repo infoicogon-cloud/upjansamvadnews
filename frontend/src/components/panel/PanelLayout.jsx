@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { Menu, X, LogOut, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from '../layout/NotificationBell';
+import SiteLogo from '../layout/SiteLogo';
 import { Avatar, cx } from '../ui';
 
 /** Shared dashboard shell for the admin, reporter and user panels. `menu` = [{ section?, to, label, icon, end, badge }] */
@@ -31,7 +32,7 @@ export default function PanelLayout({ menu, title, accent = 'brand' }) {
   const Side = (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-        <Link to="/" className="block"><img src="/logo.png" alt="Home" className="h-10 w-auto bg-transparent" /></Link>
+        <Link to="/" className="block"><SiteLogo alt="Home" className="h-14 w-auto rounded" /></Link>
       </div>
       {/* Signed-in user: photo + name, opens their profile */}
       <Link to={profilePath} aria-current={loc.pathname === profilePath ? 'page' : undefined} title="My profile & password"

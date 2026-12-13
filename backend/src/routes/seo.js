@@ -77,7 +77,7 @@ export function frontendHandler() {
         if (a) {
           lang = a.language || 'hi';
           meta = { title: `${a.seoTitle || a.title} | ${s.siteName}`, description: a.seoDescription || a.summary || '', image: abs(a.featuredImage) || meta.image, url: `${env.SITE_URL}${articlePath(a)}`, type: 'article' };
-          jsonLd = { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: a.title, description: a.summary, inLanguage: lang === 'en' ? 'en-IN' : 'hi-IN', image: [abs(a.featuredImage)].filter(Boolean), datePublished: a.publishedAt, dateModified: a.updatedAt, author: [{ '@type': 'Person', name: a.authorName || a.author?.name }], publisher: { '@type': 'Organization', name: s.siteName, logo: { '@type': 'ImageObject', url: abs('/logo.png') } }, mainEntityOfPage: meta.url };
+          jsonLd = { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: a.title, description: a.summary, inLanguage: lang === 'en' ? 'en-IN' : 'hi-IN', image: [abs(a.featuredImage)].filter(Boolean), datePublished: a.publishedAt, dateModified: a.updatedAt, author: [{ '@type': 'Person', name: a.authorName || a.author?.name }], publisher: { '@type': 'Organization', name: s.siteName, logo: { '@type': 'ImageObject', url: abs('/logo-static.png') } }, mainEntityOfPage: meta.url };
         }
       }
       const tags = [

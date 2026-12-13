@@ -3,6 +3,7 @@ import { MapPin, Phone, Mail } from 'lucide-react';
 import { useSite } from '../../context/SiteContext';
 import SocialLinks from './SocialLinks';
 import TotalViews from './TotalViews';
+import SiteLogo from './SiteLogo';
 import AdSlot from '../news/AdSlot';
 
 export default function Footer() {
@@ -16,7 +17,7 @@ export default function Footer() {
       <div className="bg-ink text-white/80">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.1fr]">
           <div>
-            <img src="/logo.png" alt={settings.siteName} className="h-16 w-auto bg-transparent" />
+            <SiteLogo className="h-24 w-auto rounded-md" />
             <p className="mt-4 font-display text-2xl font-semibold text-white">{t(settings.tagline, settings.taglineEn || settings.tagline)}</p>
             <p className="mt-2 max-w-sm text-[0.95rem]">{t(`${settings.siteNameHi} — उत्तर प्रदेश और अलीगढ़ की ज़मीनी ख़बरें, सबसे पहले और सबसे सटीक।`, `${settings.siteName} brings you ground reports from Aligarh and across Uttar Pradesh, first and accurately.`)}</p>
             {settings.regNo && <p className="mt-3 text-sm text-white/60">Reg. No. {settings.regNo}</p>}

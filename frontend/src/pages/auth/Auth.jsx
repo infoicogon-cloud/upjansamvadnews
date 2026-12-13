@@ -9,6 +9,7 @@ import { useAuth, homeFor } from '../../context/AuthContext';
 import { useSite } from '../../context/SiteContext';
 import Seo from '../../components/news/Seo';
 import { Button, Input, Select, Textarea, Spinner } from '../../components/ui';
+import SiteLogo from '../../components/layout/SiteLogo';
 
 function Shell({ title, subtitle, children, wide }) {
   const { t } = useLang();
@@ -20,7 +21,7 @@ function Shell({ title, subtitle, children, wide }) {
         <div className="absolute -right-20 bottom-0 top-0 w-40 skew-x-[-12deg] bg-marigold" />
         <div className="absolute -right-24 bottom-0 top-0 w-40 skew-x-[-12deg] bg-ink" />
         <div className="relative max-w-xs">
-          <img src="/logo.png" alt="" className="w-56 bg-transparent" />
+          <SiteLogo alt="" className="w-56 rounded-md" />
           <p className="mt-8 font-display text-4xl font-bold leading-tight">{t(settings.tagline, settings.taglineEn || settings.tagline)}</p>
           <p className="mt-3 text-white/80">{t('उत्तर प्रदेश की ज़मीनी ख़बरें, आपके अपने संवाददाताओं से।', 'Ground reports from Uttar Pradesh, by reporters from your own district.')}</p>
         </div>
