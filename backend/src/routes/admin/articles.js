@@ -34,6 +34,7 @@ export function articleFilter(q) {
 router.get('/', asyncHandler(async (req, res) => {
   const { page, limit, skip } = paginate(req.query);
   const filter = articleFilter(req.query);
+  if (!req.query.status) filter.status = { $ne: 'archived' }; // archived articles have their own tab
   const sort = req.query.status === 'pending' ? { submittedAt: 1 } : { updatedAt: -1 };
   const [items, total] = await Promise.all([
     Article.find(filter).select('-content -history -images').sort(sort).skip(skip).limit(limit).populate(POPULATE).lean(),

@@ -44,6 +44,51 @@ const settingsSchema = new mongoose.Schema(
     editPublishedNeedsApproval: { type: Boolean, default: true },
     reporterEditableFields: { type: [String], default: ['mobile', 'address', 'bio', 'photo'] },
     notifyOnBreaking: { type: Boolean, default: true },
+    // "Total views" counter on the website. Shown value = real article views + offset (the admin edits the shown value).
+    viewCounter: {
+      show: { type: Boolean, default: true },
+      offset: { type: Number, default: 0 },
+    },
+    // Google Analytics 4: the website loads gtag.js only when a Measurement ID is set
+    analytics: {
+      gaId: { type: String, default: '', trim: true, uppercase: true, match: [/^(G-[A-Z0-9]{4,20})?$/, 'Google Analytics ID must look like G-XXXXXXXXXX'] },
+      skipStaff: { type: Boolean, default: true }, // don't count visits by logged-in admins and reporters
+    },
+    // Live widgets: weather, Sensex/Nifty, gold/silver, cricket, rashifal
+    live: {
+      tickerEnabled: { type: Boolean, default: true }, // strip under the header on every page
+      sidebarEnabled: { type: Boolean, default: true }, // cards in the home page sidebar
+      weatherCity: { type: String, default: 'Aligarh' },
+      cricketApiKey: { type: String, default: '' }, // CricketData.org key (private: never sent to the website)
+      cricketRefreshMinutes: { type: Number, default: 15, min: 5, max: 240 },
+      metalPremiumPct: { type: Number, default: 9, min: 0, max: 30 }, // import duty + GST on top of the international price
+      goldManual: { type: Number, default: null }, // ₹ per 10 g, 24K; replaces the automatic rate when set
+      silverManual: { type: Number, default: null }, // ₹ per kg
+      metalManualUpdatedAt: Date,
+    },
+    // "अपना विज्ञापन प्रकाशित करें" (Advertise with us) page: payment details managed by the admin
+    advertise: {
+      enabled: { type: Boolean, default: false },
+      intro: { type: String, default: 'यूपी जनसंवाद न्यूज़ पर अपना विज्ञापन प्रकाशित करें और पूरे उत्तर प्रदेश के पाठकों तक पहुंचें। नीचे दिए खाते में भुगतान करें और भुगतान का स्क्रीनशॉट व विज्ञापन सामग्री व्हाट्सऐप पर भेजें।' },
+      introEn: { type: String, default: 'Publish your advertisement on UP Jansamvad News and reach readers across Uttar Pradesh. Pay to the account below, then send the payment screenshot and your ad material on WhatsApp.' },
+      rates: { type: String, default: '' }, // one per line, e.g. "Home page banner (7 days) - ₹1,000"
+      bankName: { type: String, default: '' },
+      accountName: { type: String, default: '' },
+      accountNumber: { type: String, default: '' },
+      ifsc: { type: String, default: '' },
+      branch: { type: String, default: '' },
+      accountType: { type: String, default: '' },
+      upiId: { type: String, default: '' },
+      qrImage: { type: String, default: '' },
+      whatsapp: { type: String, default: '' },
+      phone: { type: String, default: '' },
+      note: { type: String, default: '' },
+    },
+    // Automatic archive: published articles older than afterMonths are hidden from the website and their images deleted
+    archive: {
+      enabled: { type: Boolean, default: false },
+      afterMonths: { type: Number, default: 12, min: 1, max: 120 },
+    },
     // ID card
     idCard: {
       validityMonths: { type: Number, default: 12 },
@@ -70,6 +115,9 @@ const settingsSchema = new mongoose.Schema(
       },
       signatoryName: { type: String, default: 'Veeresh Kumar' },
       signatoryDesignation: { type: String, default: 'Chief Editor' },
+      // Own signature / stamp for the joining letter; empty = use the ID card's
+      signatureImage: { type: String, default: '' },
+      stampImage: { type: String, default: '' },
     },
   },
   { timestamps: true },

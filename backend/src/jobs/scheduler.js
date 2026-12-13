@@ -2,6 +2,7 @@ import { articlePath } from '../utils/lang.js';
 import Article from '../models/Article.js';
 import Poll from '../models/Poll.js';
 import { notifyUser } from '../utils/notify.js';
+import { runArchive } from '../services/archive.js';
 
 /** Publishes scheduled articles and closes polls whose end time has passed. */
 async function tick() {
@@ -18,6 +19,12 @@ async function tick() {
     await Poll.updateMany({ status: 'active', endAt: { $ne: null, $lte: now } }, { status: 'closed', closedAt: now });
   } catch (e) {
     console.error('[scheduler]', e.message);
+  }
+  // Archive old articles (only when switched on in Settings); a small batch per run
+  try {
+    await runArchive({ limit: 25 });
+  } catch (e) {
+    console.error('[archive]', e.message);
   }
 }
 

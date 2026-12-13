@@ -3,7 +3,7 @@ import { z } from 'zod';
 import User from '../../models/User.js';
 import Article from '../../models/Article.js';
 import IssuedDocument from '../../models/IssuedDocument.js';
-import { CorrectionRequest, AuditLog, nextSeq } from '../../models/misc.js';
+import { CorrectionRequest, AuditLog, Counter, nextSeq } from '../../models/misc.js';
 import { getSettings } from '../../models/Settings.js';
 import { asyncHandler, ApiError } from '../../utils/ApiError.js';
 import { parse, paginate, pageMeta, escapeRegex, maskMobile, maskEmail } from '../../utils/validate.js';
@@ -67,6 +67,8 @@ const reporterFields = z.object({
   designation: z.string().trim().max(80).optional(),
   bio: z.string().trim().max(1000).optional(),
   reporterId: z.string().trim().max(40).optional(),
+  letterRefNo: z.string().trim().max(40).regex(/^[A-Za-z0-9/-]*$/, 'Ref. No. may contain only letters, numbers, / and -').optional(),
+  cardNo: z.string().trim().regex(/^\d{0,3}$/, 'I-Card No. must be a number of up to 3 digits').refine((v) => !v || Number(v) > 0, 'I-Card No. must be 001 or higher').optional(),
   joiningDate: z.coerce.date().optional().nullable(),
   validUpto: z.coerce.date().optional().nullable(),
   showMobileOnCard: z.boolean().optional(),
@@ -75,6 +77,39 @@ const reporterFields = z.object({
   photo: z.string().max(500).optional(),
 });
 
+// I-Card numbers are at most 3 digits, always printed zero-padded: 001 … 999
+const MAX_CARD_NO = 999;
+const padCardNo = (n) => String(Number(n)).padStart(3, '0');
+
+// Joining letter Ref. No.: PREFIX/YEAR/0001 — the serial is 4 digits and restarts every year
+const refPrefix = (settings) => settings.letter?.refPrefix || 'UPJSN';
+const composeRefNo = (settings, serial, year = new Date().getFullYear()) => `${refPrefix(settings)}/${year}/${String(Number(serial)).padStart(4, '0')}`;
+
+// The admin may type the full Ref. No. or just the serial ("12" → UPJSN/2026/0012)
+function normalizeRefNo(input, settings) {
+  const v = (input || '').trim().toUpperCase();
+  if (!v) return '';
+  if (/^\d{1,4}$/.test(v)) {
+    if (Number(v) === 0) throw ApiError.badRequest('Ref. No. serial must be 0001 or higher');
+    return composeRefNo(settings, v);
+  }
+  if (!/^[A-Z0-9-]+(\/[A-Z0-9-]+)+$/.test(v)) throw ApiError.badRequest('Enter the Ref. No. like UPJSN/2026/0012, or just the 4-digit number');
+  return v;
+}
+
+async function assertRefNoFree(refNo, selfId) {
+  if (!refNo) return;
+  const taken = await User.exists({ 'reporter.letterRefNo': refNo, _id: { $ne: selfId } });
+  if (taken) throw ApiError.conflict(`Ref. No. ${refNo} is already assigned to another reporter`);
+}
+
+async function assertCardNoFree(cardNo, selfId) {
+  if (!cardNo) return;
+  const no = padCardNo(cardNo);
+  const taken = await User.exists({ 'reporter.cardNo': no, _id: { $ne: selfId } });
+  if (taken) throw ApiError.conflict(`I-Card No. ${no} is already assigned to another reporter`);
+}
+
 function applyReporterFields(u, d) {
   if (d.name) u.name = cleanText(d.name);
   if (d.email) u.email = d.email;
@@ -82,6 +117,8 @@ function applyReporterFields(u, d) {
   u.reporter = u.reporter || {};
   for (const k of ['fatherName', 'address', 'district', 'area', 'designation', 'bio', 'photo']) if (d[k] !== undefined) u.reporter[k] = k === 'photo' ? d[k] : cleanText(d[k]);
   if (d.reporterId) u.reporter.reporterId = d.reporterId.toUpperCase();
+  if (d.cardNo !== undefined) u.reporter.cardNo = d.cardNo ? padCardNo(d.cardNo) : undefined;
+  if (d.letterRefNo !== undefined) u.reporter.letterRefNo = d.letterRefNo || undefined; // already normalized by the route
   for (const k of ['joiningDate', 'validUpto', 'showMobileOnCard']) if (d[k] !== undefined) u.reporter[k] = d[k];
   if (d.directPublish !== undefined) u.reporter.permissions.directPublish = d.directPublish;
   if (d.canEditPublished !== undefined) u.reporter.permissions.canEditPublished = d.canEditPublished;
@@ -90,7 +127,9 @@ function applyReporterFields(u, d) {
 // Admin-created reporter (active immediately)
 router.post('/', asyncHandler(async (req, res) => {
   const d = parse(reporterFields.extend({ name: z.string().trim().min(2), email: z.string().trim().toLowerCase().email(), mobile: z.string().trim().min(10), password: z.string().min(8, 'Password must be at least 8 characters') }), req.body);
+  await assertCardNoFree(d.cardNo);
   const settings = await getSettings();
+  if (d.letterRefNo !== undefined) { d.letterRefNo = normalizeRefNo(d.letterRefNo, settings); await assertRefNoFree(d.letterRefNo); }
   const u = new User({ name: d.name, email: d.email, password: d.password, role: 'reporter', status: 'active', reporter: { permissions: {} } });
   applyReporterFields(u, d);
   u.reporter.reporterId = u.reporter.reporterId || (await generateReporterId());
@@ -100,13 +139,16 @@ router.post('/', asyncHandler(async (req, res) => {
   u.reporter.approvedBy = req.user._id;
   await u.save();
   await audit(req, 'reporter.create', { entity: 'User', entityId: u._id, summary: `Created reporter ${u.name} (${u.reporter.reporterId})` });
-  res.status(201).json({ reporter: u.toSafeJSON() });
+  const documents = await autoIssueDocuments(req, u);
+  res.status(201).json({ reporter: u.toSafeJSON(), documents });
 }));
 
 router.put('/:id', asyncHandler(async (req, res) => {
   const d = parse(reporterFields, req.body);
   const u = await User.findOne({ _id: req.params.id, role: 'reporter' });
   if (!u) throw ApiError.notFound();
+  await assertCardNoFree(d.cardNo, u._id);
+  if (d.letterRefNo !== undefined) { d.letterRefNo = normalizeRefNo(d.letterRefNo, await getSettings()); await assertRefNoFree(d.letterRefNo, u._id); }
   const before = { ...u.reporter?.permissions?.toObject?.() };
   applyReporterFields(u, d);
   await u.save();
@@ -133,9 +175,10 @@ router.post('/:id/status', asyncHandler(async (req, res) => {
   if (!u) throw ApiError.notFound();
   const prev = u.status;
   const settings = await getSettings();
+  const firstApproval = status === 'active' && !u.reporter.approvedAt;
   u.status = status;
   u.reporter.statusReason = reason;
-  if (status === 'active' && !u.reporter.approvedAt) {
+  if (firstApproval) {
     u.reporter.reporterId = u.reporter.reporterId || (await generateReporterId());
     u.reporter.joiningDate = u.reporter.joiningDate || new Date();
     u.reporter.validUpto = u.reporter.validUpto || addMonths(u.reporter.joiningDate, settings.idCard?.validityMonths || 12);
@@ -149,7 +192,8 @@ router.post('/:id/status', asyncHandler(async (req, res) => {
   if (status !== 'active') u.tokenVersion = (u.tokenVersion || 0) + 1; // force logout
   await u.save();
   await audit(req, 'reporter.status', { entity: 'User', entityId: u._id, summary: `${u.name}: ${prev} → ${status}`, details: reason ? { reason } : undefined });
-  res.json({ reporter: u.toSafeJSON() });
+  const documents = firstApproval ? await autoIssueDocuments(req, u) : undefined;
+  res.json({ reporter: u.toSafeJSON(), documents });
 }));
 
 // Reset login: either set a new password or email a secure reset link
@@ -181,22 +225,104 @@ async function loadForDoc(id) {
   return u;
 }
 
-async function numbersFor(type, reporterId, settings, reissue) {
-  if (type === 'idcard') {
-    const prev = await IssuedDocument.findOne({ type, reporter: reporterId }).sort({ createdAt: -1 }).lean();
-    return prev?.number || String(await nextSeq('idcard')).padStart(2, '0');
+// I-Card No.: the admin-set number wins; otherwise keep the number of the last issued card; otherwise the next in sequence.
+// Auto-assigned numbers are saved on the reporter so they show (and can be edited) in the admin panel.
+async function idCardNumber(u, { assign }) {
+  if (u.reporter?.cardNo) return u.reporter.cardNo;
+  const prev = await IssuedDocument.findOne({ type: 'idcard', reporter: u._id }).sort({ createdAt: -1 }).lean();
+  if (prev?.number) {
+    // Cards issued before 3-digit numbers (e.g. "01") are shown in the new format ("001")
+    const no = /^\d{1,3}$/.test(prev.number) ? padCardNo(prev.number) : prev.number;
+    // Keep the old number unless an admin has since given it to another reporter
+    if (!(await User.exists({ 'reporter.cardNo': no, _id: { $ne: u._id } }))) {
+      if (assign) { u.reporter.cardNo = no; await u.save(); }
+      return no;
+    }
   }
-  const prev = await IssuedDocument.findOne({ type, reporter: reporterId }).sort({ createdAt: -1 }).lean();
-  if (prev && !reissue) return prev.number;
-  return `${settings.letter?.refPrefix || 'UPJSN'}/${new Date().getFullYear()}/${String(await nextSeq(`letter-${new Date().getFullYear()}`)).padStart(4, '0')}`;
+  if (!assign) {
+    const c = await Counter.findById('idcard').lean();
+    const next = (c?.seq || 0) + 1;
+    return next > MAX_CARD_NO ? '---' : padCardNo(next); // preview only: show the number it will most likely get
+  }
+  return claimNumber(u, 'cardNo', async () => {
+    const n = await nextSeq('idcard');
+    if (n > MAX_CARD_NO) throw ApiError.badRequest('All automatic I-Card numbers (001–999) are used. Enter an I-Card No. for this reporter by hand.');
+    return padCardNo(n);
+  });
+}
+
+// Takes numbers from an atomic counter (two approvals at once never get the same one), skips numbers an admin
+// already gave to someone by hand, and saves the first free one on the reporter. The unique index on the field is
+// the final guard: if someone took the number meanwhile, it moves on to the next one.
+async function claimNumber(u, field, next) {
+  for (;;) {
+    const no = await next();
+    if (await User.exists({ [`reporter.${field}`]: no })) continue;
+    u.reporter[field] = no;
+    try {
+      await u.save();
+      return no;
+    } catch (e) {
+      if (e?.code === 11000 && e.keyPattern?.[`reporter.${field}`]) { u.reporter[field] = undefined; continue; }
+      throw e;
+    }
+  }
+}
+
+// Ref. No.: the admin-set number wins; otherwise keep the number of the last issued letter; otherwise the next serial of this year.
+async function letterRefNumber(u, settings, { assign }) {
+  if (u.reporter?.letterRefNo) return u.reporter.letterRefNo;
+  const prev = await IssuedDocument.findOne({ type: 'letter', reporter: u._id }).sort({ createdAt: -1 }).lean();
+  if (prev?.number && !(await User.exists({ 'reporter.letterRefNo': prev.number, _id: { $ne: u._id } }))) {
+    if (assign) { u.reporter.letterRefNo = prev.number; await u.save(); }
+    return prev.number;
+  }
+  const year = new Date().getFullYear();
+  if (!assign) {
+    const c = await Counter.findById(`letter-${year}`).lean();
+    return composeRefNo(settings, (c?.seq || 0) + 1, year); // preview only: the number it will most likely get
+  }
+  return claimNumber(u, 'letterRefNo', async () => composeRefNo(settings, await nextSeq(`letter-${year}`), year));
+}
+
+// Creates a new current version of the ID card / joining letter from the reporter's record
+async function issueDocument(req, u, type, { settings } = {}) {
+  settings = settings || (await getSettings({ fresh: true }));
+  const number = type === 'idcard' ? await idCardNumber(u, { assign: true }) : await letterRefNumber(u, settings, { assign: true });
+  const last = await IssuedDocument.findOne({ type, reporter: u._id }).sort({ version: -1 }).lean();
+  const snap = buildSnapshot(u, settings, type === 'idcard' ? { cardNo: number } : { refNo: number });
+  await IssuedDocument.updateMany({ type, reporter: u._id }, { isCurrent: false });
+  const doc = await IssuedDocument.create({ type, reporter: u._id, version: (last?.version || 0) + 1, number, data: snap, isCurrent: true, issuedBy: req.user._id });
+  notifyUser(u._id, { title: type === 'idcard' ? 'Your ID card is ready' : 'Your joining letter is ready', message: 'Download it from the reporter panel.', link: '/reporter/documents' });
+  await audit(req, `document.${type}`, { entity: 'User', entityId: u._id, summary: `${type === 'idcard' ? 'ID card' : 'Joining letter'} v${doc.version} (no. ${number}) generated for ${u.name}` });
+  return doc;
+}
+
+// On approval the ID card and joining letter are issued automatically. A failure here must not undo the approval:
+// the admin can still generate the document by hand.
+async function autoIssueDocuments(req, u) {
+  const settings = await getSettings({ fresh: true });
+  const out = {};
+  for (const type of ['idcard', 'letter']) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const doc = await issueDocument(req, u, type, { settings });
+      out[type] = { _id: doc._id, number: doc.number, version: doc.version };
+    } catch (e) {
+      console.warn(`[documents] automatic ${type} for ${u._id} failed: ${e.message}`);
+      out[type] = { error: e.message };
+    }
+  }
+  return out;
 }
 
 router.get('/:id/documents/preview/:type', asyncHandler(async (req, res) => {
   const type = req.params.type === 'letter' ? 'letter' : 'idcard';
   const u = await loadForDoc(req.params.id);
   const settings = await getSettings({ fresh: true });
-  const prev = await IssuedDocument.findOne({ type, reporter: u._id }).sort({ createdAt: -1 }).lean();
-  const snap = buildSnapshot(u, settings, type === 'idcard' ? { cardNo: prev?.number || 'XX' } : { refNo: prev?.number || `${settings.letter?.refPrefix}/${new Date().getFullYear()}/XXXX` });
+  const snap = type === 'idcard'
+    ? buildSnapshot(u, settings, { cardNo: await idCardNumber(u, { assign: false }) })
+    : buildSnapshot(u, settings, { refNo: await letterRefNumber(u, settings, { assign: false }) });
   const pdf = type === 'idcard' ? await renderIdCard(snap) : await renderJoiningLetter(snap);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'inline; filename="preview.pdf"');
@@ -204,17 +330,10 @@ router.get('/:id/documents/preview/:type', asyncHandler(async (req, res) => {
 }));
 
 router.post('/:id/documents', asyncHandler(async (req, res) => {
-  const { type, reissue } = parse(z.object({ type: z.enum(['idcard', 'letter']), reissue: z.boolean().optional() }), req.body);
+  const { type } = parse(z.object({ type: z.enum(['idcard', 'letter']), reissue: z.boolean().optional() }), req.body);
   const u = await loadForDoc(req.params.id);
-  const settings = await getSettings({ fresh: true });
-  const number = await numbersFor(type, u._id, settings, reissue);
-  const last = await IssuedDocument.findOne({ type, reporter: u._id }).sort({ version: -1 }).lean();
-  const snap = buildSnapshot(u, settings, type === 'idcard' ? { cardNo: number } : { refNo: number });
-  await IssuedDocument.updateMany({ type, reporter: u._id }, { isCurrent: false });
-  const doc = await IssuedDocument.create({ type, reporter: u._id, version: (last?.version || 0) + 1, number, data: snap, isCurrent: true, issuedBy: req.user._id });
-  notifyUser(u._id, { title: type === 'idcard' ? 'Your ID card is ready' : 'Your joining letter is ready', message: 'Download it from the reporter panel.', link: '/reporter/documents' });
-  await audit(req, `document.${type}`, { entity: 'User', entityId: u._id, summary: `${type === 'idcard' ? 'ID card' : 'Joining letter'} v${doc.version} generated for ${u.name}` });
-  res.status(201).json({ document: { _id: doc._id, type, number, version: doc.version, createdAt: doc.createdAt } });
+  const doc = await issueDocument(req, u, type);
+  res.status(201).json({ document: { _id: doc._id, type, number: doc.number, version: doc.version, createdAt: doc.createdAt } });
 }));
 
 // ---------------------------------------------------------------------- correction requests

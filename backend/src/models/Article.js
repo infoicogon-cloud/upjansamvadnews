@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-export const ARTICLE_STATUSES = ['draft', 'pending', 'correction', 'published', 'rejected', 'scheduled', 'unpublished'];
+export const ARTICLE_STATUSES = ['draft', 'pending', 'correction', 'published', 'rejected', 'scheduled', 'unpublished', 'archived'];
 
 const historySchema = new Schema(
   {
@@ -26,6 +26,7 @@ const articleSchema = new Schema(
     category: { type: Schema.Types.ObjectId, ref: 'Category', required: true },
     subcategory: { type: Schema.Types.ObjectId, ref: 'Category', default: null },
     featuredImage: String,
+    archivedAt: Date, // set by the automatic archive (services/archive.js); archived articles are hidden from the website
     featuredImageCaption: String,
     images: [String],
     videoUrl: String,
@@ -77,8 +78,15 @@ articleSchema.index(
   { name: 'search_text', default_language: 'none', language_override: 'textLang', weights: { title: 10, tags: 6, location: 3, district: 3, summary: 2 } },
 );
 
+// Video links: strip invisible characters that come with copy-paste (zero-width spaces/joiners, BOM) and spaces.
+// Only a recognisable YouTube link counts as a video (that is what the article page and video section can play).
+export const cleanVideoUrl = (u) => String(u || '').replace(/[\u200B-\u200F\u2060\uFEFF\s]/g, '');
+export const youtubeId = (u) => /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/.exec(cleanVideoUrl(u))?.[1] || null;
+
 articleSchema.pre('save', function setFlags(next) {
-  this.hasVideo = Boolean(this.videoUrl && String(this.videoUrl).trim());
+  const url = cleanVideoUrl(this.videoUrl);
+  this.videoUrl = url || undefined;
+  this.hasVideo = Boolean(youtubeId(url));
   next();
 });
 

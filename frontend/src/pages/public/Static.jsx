@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Link, useLang, useLangNavigate } from '../../i18n';
 import { toast } from 'sonner';
-import { MapPin, Phone, Mail, ShieldCheck, ShieldAlert, Search } from 'lucide-react';
+import { MapPin, Phone, Mail, ShieldCheck, ShieldAlert, Search, Copy, QrCode, Landmark, Megaphone, MessageCircle, Wallet } from 'lucide-react';
 import { api, errMsg, mediaUrl } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
 import { useFetch } from '../../lib/useFetch';
@@ -194,12 +194,116 @@ export function VerifyPage() {
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.95rem]">
               <dt className="text-muted">{t('नाम', 'Name')}</dt><dd className="font-semibold">{r.name}</dd>
               <dt className="text-muted">{t('आईडी', 'ID')}</dt><dd>{r.reporterId}</dd>
+              {r.cardNo && <><dt className="text-muted">{t('आई-कार्ड नं.', 'I-Card No.')}</dt><dd className="font-semibold">{r.cardNo}</dd></>}
               <dt className="text-muted">{t('पद', 'Designation')}</dt><dd>{r.designation}</dd>
               <dt className="text-muted">{t('ज़िला', 'District')}</dt><dd>{r.district}{r.area ? ` (${r.area})` : ''}</dd>
               {r.validUpto && <><dt className="text-muted">{t('वैधता', 'Valid until')}</dt><dd>{t(`${fmtDate(r.validUpto)} तक`, fmtDate(r.validUpto))}</dd></>}
             </dl>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+// =============================================================== ADVERTISE WITH US (अपना विज्ञापन प्रकाशित करें)
+function CopyRow({ label, value, mono }) {
+  const { t } = useLang();
+  if (!value) return null;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); toast.success(t('कॉपी हो गया', 'Copied')); } catch { toast.error(t('कॉपी नहीं हो सका', 'Could not copy')); }
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0">
+      <div className="min-w-0">
+        <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
+        <dd className={`break-all text-[1.05rem] font-semibold ${mono ? 'font-mono tracking-wide' : ''}`}>{value}</dd>
+      </div>
+      <button type="button" onClick={copy} className="shrink-0 rounded-md border border-line p-2 text-muted hover:border-brand hover:text-brand" aria-label={`${t('कॉपी करें', 'Copy')} ${label}`}><Copy className="size-4" /></button>
+    </div>
+  );
+}
+
+export function AdvertisePage() {
+  const { t } = useLang();
+  const { settings } = useSite();
+  const { data, loading, error } = useFetch('/public/advertise');
+  const a = data?.advertise;
+  const title = t('अपना विज्ञापन प्रकाशित करें', 'Advertise with us');
+  const rates = (a?.rates || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const hasBank = a && (a.accountNumber || a.ifsc || a.bankName);
+  const hasUpi = a && (a.qrImage || a.upiId);
+  const wa = (a?.whatsapp || '').replace(/\D/g, '');
+  const waNumber = wa.length === 10 ? `91${wa}` : wa;
+  const waText = encodeURIComponent(t(`नमस्ते, मैं ${settings.siteNameHi || settings.siteName} पर विज्ञापन देना चाहता/चाहती हूं।`, `Hello, I would like to advertise on ${settings.siteName}.`));
+  const upiLink = a?.upiId ? `upi://pay?pa=${encodeURIComponent(a.upiId)}&pn=${encodeURIComponent(a.accountName || settings.siteName)}&cu=INR` : null;
+  return (
+    <div className="mx-auto max-w-5xl px-4 pt-6">
+      <Seo title={title} description={t(a?.intro, a?.introEn || a?.intro)} />
+      <div className="slant-rule"><h1 className="slant-tab text-[1.7rem]">{title}</h1></div>
+      {loading && <Spinner />}
+      {error && <p className="mt-6 rounded-md bg-mist px-4 py-3">{t('यह पेज अभी उपलब्ध नहीं है। विज्ञापन के लिए हमसे संपर्क करें।', 'This page is not available right now. Please contact us to advertise.')} <Link to="/contact" className="font-semibold text-brand">{t('संपर्क करें', 'Contact us')}</Link></p>}
+      {a && (
+        <>
+          <div className="mt-4 flex items-start gap-3 rounded-md border-l-4 border-marigold bg-marigold/10 p-4">
+            <Megaphone className="mt-0.5 size-6 shrink-0 text-brand" />
+            <p className="whitespace-pre-line text-[1.05rem] leading-relaxed text-ink-2">{t(a.intro, a.introEn || a.intro)}</p>
+          </div>
+
+          {rates.length > 0 && (
+            <section className="mt-6" aria-labelledby="rates-h">
+              <h2 id="rates-h" className="font-display text-2xl font-bold">{t('विज्ञापन दरें', 'Ad rates')}</h2>
+              <ul className="mt-3 divide-y divide-line rounded-md border border-line bg-white">
+                {rates.map((r) => {
+                  const [name, price] = r.split(/\s+[-–—|]\s+(?=[^-–—|]*$)/);
+                  return <li key={r} className="flex items-center justify-between gap-4 px-4 py-2.5"><span>{name}</span>{price && <b className="whitespace-nowrap text-brand">{price}</b>}</li>;
+                })}
+              </ul>
+            </section>
+          )}
+
+          <div className="mt-6 grid gap-6 md:grid-cols-2">
+            {hasUpi && (
+              <section className="rounded-md border border-line bg-white p-5 text-center" aria-labelledby="upi-h">
+                <h2 id="upi-h" className="flex items-center justify-center gap-2 font-display text-xl font-bold"><QrCode className="size-5 text-brand" />{t('QR कोड स्कैन करके भुगतान करें', 'Scan the QR code to pay')}</h2>
+                {a.qrImage && <img src={mediaUrl(a.qrImage)} alt={t('भुगतान QR कोड', 'Payment QR code')} className="mx-auto mt-4 aspect-square w-full max-w-[280px] rounded-md border border-line bg-white object-contain p-2" />}
+                <p className="mt-2 text-sm text-muted">{t('किसी भी UPI ऐप से स्कैन करें', 'Scan with any UPI app')} (Google Pay, PhonePe, Paytm, BHIM)</p>
+                {a.upiId && <dl className="mx-auto mt-3 max-w-xs text-left"><CopyRow label="UPI ID" value={a.upiId} mono /></dl>}
+                {upiLink && <a href={upiLink} className="mt-3 inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2.5 font-semibold text-white hover:bg-brand-700 md:hidden"><Wallet className="size-4" />{t('UPI ऐप से भुगतान करें', 'Pay with a UPI app')}</a>}
+              </section>
+            )}
+            {hasBank && (
+              <section className="rounded-md border border-line bg-white p-5" aria-labelledby="bank-h">
+                <h2 id="bank-h" className="flex items-center gap-2 font-display text-xl font-bold"><Landmark className="size-5 text-brand" />{t('बैंक खाते का विवरण', 'Bank account details')}</h2>
+                <dl className="mt-3">
+                  <CopyRow label={t('खाताधारक का नाम', 'Account holder name')} value={a.accountName} />
+                  <CopyRow label={t('खाता संख्या', 'Account number')} value={a.accountNumber} mono />
+                  <CopyRow label="IFSC" value={a.ifsc} mono />
+                  <CopyRow label={t('बैंक', 'Bank')} value={a.bankName} />
+                  <CopyRow label={t('शाखा', 'Branch')} value={a.branch} />
+                  <CopyRow label={t('खाते का प्रकार', 'Account type')} value={a.accountType} />
+                </dl>
+              </section>
+            )}
+          </div>
+          {!hasUpi && !hasBank && <p className="mt-6 rounded-md bg-mist px-4 py-3">{t('भुगतान विवरण जल्द उपलब्ध होंगे। अभी विज्ञापन के लिए हमसे संपर्क करें।', 'Payment details will be available soon. Please contact us to advertise.')}</p>}
+
+          <section className="mt-6 rounded-md bg-ink p-5 text-white/85" aria-labelledby="after-h">
+            <h2 id="after-h" className="font-display text-xl font-bold text-white">{t('भुगतान के बाद', 'After paying')}</h2>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>{t('भुगतान का स्क्रीनशॉट या ट्रांज़ैक्शन आईडी भेजें।', 'Send the payment screenshot or transaction ID.')}</li>
+              <li>{t('विज्ञापन की फ़ोटो/डिज़ाइन, टेक्स्ट और प्रकाशन की तारीख़ भेजें।', 'Send the ad image/design, text and the dates to publish.')}</li>
+              <li>{t('हमारी टीम पुष्टि करके विज्ञापन प्रकाशित करेगी।', 'Our team will confirm and publish your ad.')}</li>
+            </ol>
+            {a.note && <p className="mt-3 whitespace-pre-line text-sm text-white/70">{a.note}</p>}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {waNumber && <a href={`https://wa.me/${waNumber}?text=${waText}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-700"><MessageCircle className="size-4" />{t('व्हाट्सऐप पर भेजें', 'Send on WhatsApp')}</a>}
+              {a.phone && <a href={`tel:${a.phone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-2 rounded-md bg-white/10 px-4 py-2.5 font-semibold text-white hover:bg-white/20"><Phone className="size-4" />{a.phone}</a>}
+              {a.email && <a href={`mailto:${a.email}?subject=${encodeURIComponent(title)}`} className="inline-flex items-center gap-2 rounded-md bg-white/10 px-4 py-2.5 font-semibold text-white hover:bg-white/20"><Mail className="size-4" />{a.email}</a>}
+            </div>
+          </section>
+          <p className="mt-4 text-xs text-muted">{t('सुरक्षा के लिए: केवल इसी पेज पर दिए गए खाते में भुगतान करें। हमारी टीम कभी भी आपका OTP या UPI पिन नहीं मांगती।', 'For your safety: pay only to the account shown on this page. Our team never asks for your OTP or UPI PIN.')}</p>
+        </>
       )}
     </div>
   );

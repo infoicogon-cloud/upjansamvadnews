@@ -26,11 +26,23 @@ export default function PanelLayout({ menu, title, accent = 'brand' }) {
     return !menu.some((o) => o !== m && o.to?.startsWith(`${path}?`) && queryMatches(o.to.split('?')[1]));
   };
 
+  const profilePath = { admin: '/admin/profile', reporter: '/reporter/profile' }[user?.role] || '/account/profile';
+  const roleLabel = user?.role === 'admin' ? 'Administrator' : user?.role === 'reporter' ? (user?.reporter?.designation || 'Reporter') : 'Reader';
   const Side = (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
         <Link to="/" className="block"><img src="/logo.png" alt="Home" className="h-10 w-auto bg-transparent" /></Link>
       </div>
+      {/* Signed-in user: photo + name, opens their profile */}
+      <Link to={profilePath} aria-current={loc.pathname === profilePath ? 'page' : undefined} title="My profile & password"
+        className={cx('mx-3 mt-3 flex items-center gap-3 rounded-lg p-2.5 transition-colors', loc.pathname === profilePath ? 'bg-brand' : 'bg-white/5 hover:bg-white/10')}>
+        <Avatar src={user?.reporter?.photo || user?.avatar} name={user?.name} size="size-12" className="ring-2 ring-marigold/80" fallbackClass="bg-marigold text-ink text-lg" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-white">{user?.name}</span>
+          <span className="block truncate text-xs text-white/60">{roleLabel}</span>
+          <span className="block truncate text-[0.7rem] text-white/45">{user?.reporter?.reporterId || user?.email}</span>
+        </span>
+      </Link>
       <p className="px-4 pt-4 text-xs font-semibold text-white/50">{title}</p>
       <nav className="flex-1 overflow-y-auto px-2 py-2" aria-label={title}>
         {menu.map((m, i) =>
@@ -46,15 +58,10 @@ export default function PanelLayout({ menu, title, accent = 'brand' }) {
           ),
         )}
       </nav>
-      <div className="border-t border-white/10 p-3">
-        <div className="flex items-center gap-3 px-1">
-          <Avatar src={user?.reporter?.photo || user?.avatar} name={user?.name} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">{user?.name}</p>
-            <p className="truncate text-xs text-white/50">{user?.reporter?.reporterId || user?.email || user?.role}</p>
-          </div>
-          <button type="button" onClick={async () => { await logout(); nav('/login'); }} className="rounded p-2 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Log out"><LogOut className="size-4" /></button>
-        </div>
+      <div className="border-t border-white/10 p-2">
+        <button type="button" onClick={async () => { await logout(); nav('/login'); }} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-[0.93rem] font-medium text-white/75 hover:bg-white/10 hover:text-white">
+          <LogOut className="size-[18px]" />{user?.role === 'reporter' ? 'लॉग आउट / Log out' : 'Log out'}
+        </button>
       </div>
     </div>
   );

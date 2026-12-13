@@ -383,7 +383,7 @@ export function AdminReports() {
       <Tabs value={type} onChange={setType} tabs={[{ value: 'articles', label: 'Articles' }, { value: 'reporters', label: 'Reporters' }, { value: 'polls', label: 'Polls' }, { value: 'ads', label: 'Banners' }, { value: 'notices', label: 'Notices' }]} />
       {['articles', 'reporters'].includes(type) && (
         <FilterBar>
-          {type === 'articles' && <select className="input w-40" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label="Status"><option value="">All statuses</option>{['published', 'pending', 'draft', 'correction', 'rejected', 'scheduled', 'unpublished'].map((s) => <option key={s}>{s}</option>)}</select>}
+          {type === 'articles' && <select className="input w-40" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label="Status"><option value="">All statuses</option>{['published', 'pending', 'draft', 'correction', 'rejected', 'scheduled', 'unpublished', 'archived'].map((s) => <option key={s}>{s}</option>)}</select>}
           {type === 'reporters' && <select className="input w-40" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label="Status"><option value="">All statuses</option>{['pending', 'active', 'suspended', 'inactive', 'rejected'].map((s) => <option key={s}>{s}</option>)}</select>}
           {type === 'articles' && <select className="input w-44" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} aria-label="Category"><option value="">All categories</option>{cats.data?.items?.filter((c) => !c.parent).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</select>}
           <select className="input w-44" value={f.district} onChange={(e) => setF({ ...f, district: e.target.value })} aria-label="District"><option value="">All districts</option>{UP_DISTRICTS.map((d) => <option key={d.en} value={d.en}>{d.en}</option>)}</select>
@@ -432,8 +432,8 @@ export function AdminAudit() {
       </FilterBar>
       {loading && !data ? <Spinner /> : data?.items?.length ? (
         <Table>
-          <thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Details</th><th>IP</th></tr></thead>
-          <tbody>{data.items.map((l) => <tr key={l._id}><td className="whitespace-nowrap text-muted">{enDateTime(l.createdAt)}</td><td>{l.actorName}</td><td><code className="rounded bg-mist px-1.5 text-xs">{l.action}</code></td><td className="max-w-md text-sm">{l.summary}</td><td className="text-xs text-muted">{l.ip}</td></tr>)}</tbody>
+          <thead><tr><th>When</th><th>Administrator</th><th>Details</th><th>IP</th></tr></thead>
+          <tbody>{data.items.map((l) => <tr key={l._id}><td className="whitespace-nowrap text-muted">{enDateTime(l.createdAt)}</td><td>{l.actorName}</td><td className="max-w-md text-sm">{l.summary}</td><td className="text-xs text-muted">{l.ip}</td></tr>)}</tbody>
         </Table>
       ) : <Empty title="No activity" />}
       {data && <Pagination page={page} pages={data.pages} onPage={setPage} />}
@@ -469,7 +469,175 @@ export function AdminMessages() {
   );
 }
 
+// =============================================================== DAILY RASHIFAL
+const istToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+export function AdminRashifal() {
+  const [date, setDate] = useState(istToday());
+  const { data, loading, reload } = useFetch('/admin/rashifal', { params: { date } });
+  const [items, setItems] = useState({});
+  const [showEn, setShowEn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
+  useEffect(() => {
+    if (!data) return;
+    const src = data.rashifal?.items || [];
+    setItems(Object.fromEntries(src.map((i) => [i.sign, { text: i.text || '', textEn: i.textEn || '', lucky: i.lucky || '' }])));
+    setShowEn(src.some((i) => i.textEn));
+  }, [data]);
+  const setField = (sign, k) => (e) => setItems((x) => ({ ...x, [sign]: { ...(x[sign] || {}), [k]: e.target.value } }));
+  const filled = Object.values(items).filter((i) => i?.text?.trim() || i?.textEn?.trim()).length;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put(`/admin/rashifal/${date}`, { items: (data?.signs || []).map((s) => ({ sign: s.key, ...(items[s.key] || {}) })) });
+      toast.success(`Rashifal saved for ${enDate(date)} (${filled}/12)`);
+      reload();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const copyPrev = () => {
+    const src = data?.previous?.items || [];
+    setItems(Object.fromEntries(src.map((i) => [i.sign, { text: i.text || '', textEn: i.textEn || '', lucky: i.lucky || '' }])));
+    toast.success(`Copied from ${enDate(data.previous.date)}. Edit and save.`);
+  };
+  const remove = async () => {
+    if (!(await confirm({ title: 'Delete this rashifal?', message: `The rashifal for ${enDate(date)} will be removed from the website.`, confirmText: 'Delete', danger: true }))) return;
+    await api.delete(`/admin/rashifal/${date}`);
+    toast.success('Deleted');
+    reload();
+  };
+  return (
+    <div>
+      <PageHeader title="Daily rashifal" description="Write the horoscope for the 12 rashis. The website shows today's (IST) rashifal; if today's is not written yet, the latest earlier one is shown."
+        actions={<><a href="/rashifal" target="_blank" rel="noopener"><Button variant="outline" icon={Eye}>View on website</Button></a><Button onClick={save} loading={busy}>Save rashifal</Button></>} />
+      <Card>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-sm font-semibold">Date<input type="date" className="input mt-1 w-44" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
+          <Button variant="outline" size="sm" onClick={() => setDate(istToday())}>Today</Button>
+          {data?.previous && !data.rashifal && <Button variant="outline" size="sm" onClick={copyPrev}>Copy from {enDate(data.previous.date)}</Button>}
+          <Toggle label="Also write English text" checked={showEn} onChange={setShowEn} />
+          <span className="ml-auto text-sm text-muted">{filled}/12 filled{data?.rashifal?.updatedBy?.name ? ` · last saved by ${data.rashifal.updatedBy.name}` : ''}</span>
+          {data?.rashifal && <Button variant="danger" size="sm" icon={Trash2} onClick={remove}>Delete</Button>}
+        </div>
+        {data?.recent?.length > 0 && (
+          <p className="mt-3 flex flex-wrap gap-1.5 text-sm"><span className="text-muted">Recent:</span>{data.recent.map((r) => <button key={r.date} type="button" onClick={() => setDate(r.date)} className={`rounded-full px-2 py-0.5 font-semibold ${r.date === date ? 'bg-brand text-white' : 'bg-mist hover:bg-brand-50'}`}>{r.date.slice(5).split('-').reverse().join('/')}</button>)}</p>
+        )}
+      </Card>
+      {loading && !data ? <Spinner /> : (
+        <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {data?.signs?.map((s) => (
+            <Card key={s.key}>
+              <p className="mb-2 flex items-center gap-2 font-display text-xl font-bold"><span className="flex size-9 items-center justify-center rounded-full bg-brand text-lg text-white">{s.symbol}</span>{s.hi} <span className="text-sm font-semibold text-muted">{s.en}</span></p>
+              <Textarea label="राशिफल (Hindi)" rows={4} value={items[s.key]?.text || ''} onChange={setField(s.key, 'text')} />
+              {showEn && <Textarea label="Horoscope (English)" rows={3} className="mt-3" value={items[s.key]?.textEn || ''} onChange={setField(s.key, 'textEn')} />}
+              <Input label="शुभ अंक / रंग (optional)" className="mt-3" value={items[s.key]?.lucky || ''} onChange={setField(s.key, 'lucky')} placeholder="e.g. अंक 5, रंग लाल" />
+            </Card>
+          ))}
+        </div>
+      )}
+      <div className="mt-6"><Button onClick={save} loading={busy}>Save rashifal</Button></div>
+    </div>
+  );
+}
+
 // =============================================================== SETTINGS
+function LiveSettings({ s, set }) {
+  const [test, setTest] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const { data: w } = useFetch('/public/live/weather');
+  const runTest = async () => {
+    setBusy(true);
+    try { const { data } = await api.post('/admin/live/cricket-test'); setTest(data); } catch (e) { setTest({ ok: false, message: errMsg(e) }); } finally { setBusy(false); }
+  };
+  const setManual = (k) => (e) => { set(k)(e.target.value === '' ? null : Number(e.target.value)); set('live.metalManualUpdatedAt')(new Date().toISOString()); };
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card title="Where to show">
+        <div className="space-y-4">
+          <Toggle label="Live strip under the header (every page)" checked={s.live?.tickerEnabled !== false} onChange={set('live.tickerEnabled')} hint="Weather, Sensex, Nifty, gold, silver and the live match score in a thin bar." />
+          <Toggle label="Cards in the home page sidebar" checked={s.live?.sidebarEnabled !== false} onChange={set('live.sidebarEnabled')} hint="Cricket, weather, stock market, gold/silver and rashifal." />
+          <p className="text-xs text-muted">The full pages /cricket, /market, /weather and /rashifal are always available from the “Live” menu.</p>
+        </div>
+      </Card>
+      <Card title="Weather">
+        <Select label="Default city" value={s.live?.weatherCity || 'Aligarh'} onChange={set('live.weatherCity')}>
+          {(w?.cities || [{ name: s.live?.weatherCity || 'Aligarh', hi: '' }]).map((c) => <option key={c.name} value={c.name}>{c.name}{c.hi ? ` (${c.hi})` : ''}</option>)}
+        </Select>
+        <p className="mt-2 text-xs text-muted">Visitors can pick another city; their choice is remembered on their device. Data: Open-Meteo, refreshed every 15 minutes.</p>
+      </Card>
+      <Card title="Cricket score (CricketData.org)">
+        <div className="space-y-4">
+          <Input label="API key" type="password" autoComplete="off" value={s.live?.cricketApiKey || ''} onChange={set('live.cricketApiKey')}
+            hint="Create a free account at cricketdata.org, copy the API key from your dashboard and paste it here. The key stays on the server." />
+          <Input label="Refresh every (minutes)" type="number" min={5} max={240} className="max-w-xs" value={s.live?.cricketRefreshMinutes ?? 15} onChange={set('live.cricketRefreshMinutes')}
+            hint="The free plan allows 100 requests a day: 15 minutes uses at most 96." />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="sm" variant="outline" loading={busy} onClick={runTest}>Test saved key</Button>
+            {test && <span className={`text-sm font-semibold ${test.ok ? 'text-emerald-700' : 'text-red-700'}`}>{test.ok ? `Works · ${test.matches} match(es)${test.hitsLimit ? ` · ${test.hitsToday}/${test.hitsLimit} requests used today` : ''}` : `Failed: ${test.message}`}</span>}
+          </div>
+          <p className="text-xs text-muted">Save settings first, then test. Without a key the cricket widgets stay hidden.</p>
+        </div>
+      </Card>
+      <Card title="Gold & silver rates">
+        <div className="space-y-4">
+          <Input label="Import duty + GST added to the international price (%)" type="number" min={0} max={30} step="0.5" className="max-w-xs" value={s.live?.metalPremiumPct ?? 9} onChange={set('live.metalPremiumPct')}
+            hint="The automatic rate = international gold/silver price × USD-INR rate + this %. Adjust it until it matches your local market." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Manual gold 24K (₹ per 10 g)" type="number" min={0} value={s.live?.goldManual ?? ''} onChange={setManual('live.goldManual')} hint="Empty = automatic" />
+            <Input label="Manual silver (₹ per kg)" type="number" min={0} value={s.live?.silverManual ?? ''} onChange={setManual('live.silverManual')} hint="Empty = automatic" />
+          </div>
+          <p className="text-xs text-muted">Enter a manual rate to show your local sarafa rate instead (22K is worked out from 24K). Clear the box to go back to automatic. Sensex and Nifty are always automatic (refreshed every 5 minutes).</p>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// Automatic archive of old articles: switch + age are part of the settings form; preview and "Archive now" act at once
+function ArchiveCard({ s, set }) {
+  const { data, reload } = useFetch('/admin/archive');
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const savedOn = data?.enabled;
+  const runNow = async () => {
+    const ok = await confirm({
+      title: 'Archive old articles now?',
+      message: `${num(data.due)} published article(s) older than ${data.months} months will be hidden from the website and ALL their images permanently deleted. This cannot be undone. Up to 200 are processed per click.`,
+      confirmText: 'Archive and delete images', danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const { data: r } = await api.post('/admin/archive/run');
+      toast.success(`${r.archived} article(s) archived, ${r.imagesDeleted} image(s) deleted${r.remaining ? ` · ${r.remaining} left, click again` : ''}`);
+      reload();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Archive old articles" className="lg:col-span-2">
+      <div className="grid gap-5 md:grid-cols-[1fr_1fr]">
+        <div className="space-y-4">
+          <Toggle label="Archive automatically" checked={Boolean(s.archive?.enabled)} onChange={set('archive.enabled')}
+            hint="Published articles older than the age below are hidden from the website (admins still see them in Articles → Archived) and all their images are deleted permanently. Checked every minute." />
+          <Input label="Archive articles older than (months)" type="number" min={1} max={120} className="max-w-xs" value={s.archive?.afterMonths ?? 12} onChange={set('archive.afterMonths')} hint="12 months = 1 year. Counted from the publish date." />
+          {Boolean(s.archive?.enabled) !== Boolean(savedOn) && <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">Click <b>Save settings</b> to {s.archive?.enabled ? 'switch automatic archiving on' : 'switch it off'}.</p>}
+        </div>
+        <div className="rounded-md border border-line bg-mist/50 p-4 text-sm">
+          {!data ? <Spinner /> : (
+            <>
+              <p className="font-semibold">Automatic archiving is {data.enabled ? <span className="text-emerald-700">ON</span> : <span className="text-muted">OFF</span>}</p>
+              <p className="mt-2"><b>{num(data.due)}</b> published article(s) are older than {data.months} months (published before {enDate(data.cutoff)}).</p>
+              {data.oldest && <p className="mt-1 text-muted">Oldest: “{data.oldest.title}” · {enDate(data.oldest.publishedAt)}</p>}
+              <p className="mt-1 text-muted">{num(data.archivedTotal)} article(s) archived so far.</p>
+              <Button className="mt-3" size="sm" variant="danger" disabled={!data.due} loading={busy} onClick={runNow}>Archive now</Button>
+              <p className="mt-2 text-xs text-muted">Images still used by another live article, banner, popup, notice, category or the site settings are kept.</p>
+            </>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export function AdminSettings() {
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('tab') || 'general';
@@ -490,7 +658,7 @@ export function AdminSettings() {
   return (
     <div>
       <PageHeader title="Settings" actions={<Button onClick={save} loading={busy}>Save settings</Button>} />
-      <Tabs value={tab} onChange={(v) => setSp({ tab: v })} tabs={[{ value: 'general', label: 'Website & contact' }, { value: 'seo', label: 'SEO' }, { value: 'features', label: 'Features & rules' }, { value: 'documents', label: 'ID card & letter' }]} />
+      <Tabs value={tab} onChange={(v) => setSp({ tab: v })} tabs={[{ value: 'general', label: 'Website & contact' }, { value: 'seo', label: 'SEO' }, { value: 'features', label: 'Features & rules' }, { value: 'documents', label: 'ID card & letter' }, { value: 'advertise', label: 'Advertise page' }, { value: 'live', label: 'Live widgets' }]} />
       {tab === 'general' && (
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Branding">
@@ -519,6 +687,27 @@ export function AdminSettings() {
         </div>
       )}
       {tab === 'seo' && (
+        <div className="space-y-6">
+        <Card title="Google Analytics">
+          <div className="grid max-w-3xl gap-4">
+            <Input label="Measurement ID" value={s.analytics?.gaId || ''} placeholder="G-XXXXXXXXXX"
+              onChange={(e) => set('analytics.gaId')(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
+              error={s.analytics?.gaId && !/^G-[A-Z0-9]{4,20}$/.test(s.analytics.gaId) ? 'Should look like G-XXXXXXXXXX' : undefined}
+              hint={s.analytics?.gaId ? 'Tracking is on for the public website. Clear the box to switch it off.' : 'Empty = Google Analytics is off.'} />
+            <Toggle label="Don't count visits by logged-in admins and reporters" checked={s.analytics?.skipStaff !== false} onChange={set('analytics.skipStaff')} hint="Keeps the office's own visits out of your reader numbers." />
+            <details className="rounded-md bg-mist p-3 text-sm">
+              <summary className="cursor-pointer font-semibold">How to get the Measurement ID</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-ink-2">
+                <li>Open <a className="font-semibold text-brand" href="https://analytics.google.com" target="_blank" rel="noopener noreferrer">analytics.google.com</a> and sign in with the office Google account.</li>
+                <li>Admin (gear icon) → Create → Property. Enter the site name, time zone India, currency INR.</li>
+                <li>Choose <b>Web</b> as the platform and enter the website address.</li>
+                <li>Copy the <b>Measurement ID</b> shown (starts with <b>G-</b>), paste it here and click <b>Save settings</b>.</li>
+                <li>Open the website in another browser (not logged in) and check Reports → Realtime in Google Analytics: your visit appears within a minute.</li>
+              </ol>
+            </details>
+            <p className="text-xs text-muted">Only the public website is tracked; the admin, reporter and account panels are not. Mention Google Analytics in your privacy policy.</p>
+          </div>
+        </Card>
         <Card title="Search engines & sharing">
           <div className="grid max-w-3xl gap-4">
             <Input label="Default page title (Hindi website)" value={s.seoTitle} onChange={set('seoTitle')} />
@@ -529,6 +718,7 @@ export function AdminSettings() {
             <p className="text-sm text-muted">Sitemap: <a className="text-brand" href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml</a> · robots.txt: <a className="text-brand" href="/robots.txt" target="_blank" rel="noopener">/robots.txt</a>. Every article has its own SEO title, description, canonical URL and NewsArticle structured data.</p>
           </div>
         </Card>
+        </div>
       )}
       {tab === 'features' && (
         <div className="grid gap-6 lg:grid-cols-2">
@@ -558,6 +748,47 @@ export function AdminSettings() {
               </div>
             </div>
           </Card>
+          <ArchiveCard s={s} set={set} />
+        </div>
+      )}
+      {tab === 'live' && <LiveSettings s={s} set={set} />}
+      {tab === 'advertise' && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card title="“अपना विज्ञापन प्रकाशित करें” page" actions={<a href="/advertise" target="_blank" rel="noopener" className="text-sm font-semibold text-brand hover:underline">Open page ↗</a>}>
+            <div className="space-y-4">
+              <Toggle label="Show the page on the website" checked={Boolean(s.advertise?.enabled)} onChange={set('advertise.enabled')} hint="Adds “विज्ञापन दें / Advertise” to the header and footer. Fill in the payment details first." />
+              <Textarea label="Introduction (Hindi)" rows={3} value={s.advertise?.intro || ''} onChange={set('advertise.intro')} />
+              <Textarea label="Introduction (English)" rows={3} value={s.advertise?.introEn || ''} onChange={set('advertise.introEn')} />
+              <Textarea label="Ad rates (one per line)" rows={5} value={s.advertise?.rates || ''} onChange={set('advertise.rates')} placeholder={'होम पेज बैनर (7 दिन) - ₹1,000\nख़बर के बीच विज्ञापन (30 दिन) - ₹2,500'} hint="Put the price after “ - ” to show it on the right. Leave empty to hide the rates." />
+              <Textarea label="Note after payment (optional)" rows={2} value={s.advertise?.note || ''} onChange={set('advertise.note')} placeholder="e.g. Ads are published within 24 hours of payment confirmation." />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label="WhatsApp number for ads" value={s.advertise?.whatsapp || ''} onChange={set('advertise.whatsapp')} hint="Empty = site WhatsApp number" />
+                <Input label="Phone for ads" value={s.advertise?.phone || ''} onChange={set('advertise.phone')} hint="Empty = site phone number" />
+              </div>
+            </div>
+          </Card>
+          <div className="space-y-6">
+            <Card title="UPI & QR code">
+              <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+                <ImageUpload label="Payment QR code" aspect="aspect-square" width={800} value={s.advertise?.qrImage || ''} onChange={set('advertise.qrImage')} />
+                <div className="space-y-4">
+                  <Input label="UPI ID" value={s.advertise?.upiId || ''} onChange={set('advertise.upiId')} placeholder="e.g. upjansamvad@sbi" hint="Shown with a copy button; on phones a “Pay with a UPI app” button opens the UPI app." />
+                  <p className="text-xs text-muted">Upload the QR image from your bank / UPI app (Google Pay, PhonePe, Paytm “Receive money” QR). Check that it scans before publishing.</p>
+                </div>
+              </div>
+            </Card>
+            <Card title="Bank account details">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label="Account holder name" value={s.advertise?.accountName || ''} onChange={set('advertise.accountName')} />
+                <Input label="Account number" value={s.advertise?.accountNumber || ''} onChange={set('advertise.accountNumber')} />
+                <Input label="IFSC code" value={s.advertise?.ifsc || ''} onChange={(e) => set('advertise.ifsc')(e.target.value.toUpperCase())} />
+                <Input label="Bank name" value={s.advertise?.bankName || ''} onChange={set('advertise.bankName')} />
+                <Input label="Branch" value={s.advertise?.branch || ''} onChange={set('advertise.branch')} />
+                <Input label="Account type" value={s.advertise?.accountType || ''} onChange={set('advertise.accountType')} placeholder="Current / Savings" />
+              </div>
+              <p className="mt-3 text-xs text-muted">These details are public on the Advertise page. Double-check the account number and IFSC before saving.</p>
+            </Card>
+          </div>
         </div>
       )}
       {tab === 'documents' && (
@@ -572,7 +803,7 @@ export function AdminSettings() {
               <ImageUpload label="Signature (transparent PNG)" aspect="aspect-[3/1]" width={800} value={s.idCard?.signatureImage} onChange={set('idCard.signatureImage')} />
               <ImageUpload label="Stamp / seal (transparent PNG)" aspect="aspect-square" width={600} value={s.idCard?.stampImage} onChange={set('idCard.stampImage')} />
             </div>
-            <p className="mt-3 text-xs text-muted">Signature and stamp are used on both the ID card and the joining letter.</p>
+            <p className="mt-3 text-xs text-muted">Also used on the joining letter unless it has its own signature / stamp.</p>
           </Card>
           <Card title="Joining letter">
             <div className="grid gap-4">
@@ -581,7 +812,10 @@ export function AdminSettings() {
                 <Input label="Subject" value={s.letter?.subject} onChange={set('letter.subject')} />
                 <Input label="Signatory name" value={s.letter?.signatoryName} onChange={set('letter.signatoryName')} />
                 <Input label="Signatory designation" value={s.letter?.signatoryDesignation} onChange={set('letter.signatoryDesignation')} />
+                <ImageUpload label="Letter signature (transparent PNG)" aspect="aspect-[3/1]" width={800} value={s.letter?.signatureImage} onChange={set('letter.signatureImage')} />
+                <ImageUpload label="Letter stamp / seal (transparent PNG)" aspect="aspect-square" width={600} value={s.letter?.stampImage} onChange={set('letter.stampImage')} />
               </div>
+              <p className="-mt-2 text-xs text-muted">Leave empty to use the ID card signature and stamp. Click Save settings, then regenerate letters already issued to apply it.</p>
               <Textarea label="Letter body" rows={7} value={s.letter?.body} onChange={set('letter.body')} hint="Placeholders: {{name}} {{fatherName}} {{designation}} {{district}} {{area}} {{reporterId}} {{joiningDate}} {{validUpto}} {{address}}. Blank line = new paragraph." />
               <Textarea label="Terms (one per line)" rows={5} value={s.letter?.terms} onChange={set('letter.terms')} />
             </div>

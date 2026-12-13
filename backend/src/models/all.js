@@ -9,5 +9,6 @@ import './Notice.js';
 import './Notification.js';
 import './Poll.js';
 import './Popup.js';
+import './Rashifal.js';
 import './Settings.js';
 import './User.js';

@@ -2,6 +2,7 @@ import { Link, useLang, catName } from '../../i18n';
 import { MapPin, Phone, Mail } from 'lucide-react';
 import { useSite } from '../../context/SiteContext';
 import SocialLinks from './SocialLinks';
+import TotalViews from './TotalViews';
 import AdSlot from '../news/AdSlot';
 
 export default function Footer() {
@@ -29,7 +30,7 @@ export default function Footer() {
           <div>
             <h2 className="mb-3 font-display text-xl font-semibold text-white">{t('उपयोगी लिंक', 'Useful links')}</h2>
             <ul className="space-y-1.5 text-[0.95rem]">
-              {[['/latest', t('ताज़ा ख़बरें', 'Latest news')], ['/breaking', t('ब्रेकिंग न्यूज़', 'Breaking news')], ['/districts', t('ज़िलेवार ख़बरें', 'District news')], ['/polls', t('पोल', 'Polls')], ['/events', t('सूचनाएं व कार्यक्रम', 'Notices & events')], ['/reporter-register', t('रिपोर्टर बनें', 'Become a reporter')], ['/verify', t('रिपोर्टर आईडी सत्यापन', 'Verify a reporter ID')], ['/login', t('लॉग इन', 'Log in')]].map(([to, l]) => (
+              {[['/latest', t('ताज़ा ख़बरें', 'Latest news')], ['/breaking', t('ब्रेकिंग न्यूज़', 'Breaking news')], ['/districts', t('ज़िलेवार ख़बरें', 'District news')], ['/polls', t('पोल', 'Polls')], ['/events', t('सूचनाएं व कार्यक्रम', 'Notices & events')], ['/rashifal', t('राशिफल', 'Horoscope')], ['/market', t('बाज़ार व सोना-चांदी', 'Market & gold')], ['/weather', t('मौसम', 'Weather')], ['/cricket', t('क्रिकेट स्कोर', 'Cricket score')], ...(settings.advertiseEnabled ? [['/advertise', t('अपना विज्ञापन प्रकाशित करें', 'Advertise with us')]] : []), ['/reporter-register', t('रिपोर्टर बनें', 'Become a reporter')], ['/verify', t('रिपोर्टर आईडी सत्यापन', 'Verify a reporter ID')], ['/login', t('लॉग इन', 'Log in')]].map(([to, l]) => (
                 <li key={to}><Link to={to} className="hover:text-marigold">{l}</Link></li>
               ))}
             </ul>
@@ -46,7 +47,10 @@ export default function Footer() {
         </div>
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-4 text-sm text-white/55 sm:flex-row">
-            <p>© {year} {settings.siteName}. {t('सर्वाधिकार सुरक्षित।', 'All rights reserved.')}</p>
+            <div className="flex flex-col items-center gap-x-4 gap-y-1 sm:flex-row">
+              <p>© {year} {settings.siteName}. {t('सर्वाधिकार सुरक्षित।', 'All rights reserved.')}</p>
+              <TotalViews className="text-white/75" />
+            </div>
             <ul className="flex flex-wrap gap-x-4 gap-y-1">
               {[['/about', t('हमारे बारे में', 'About us')], ['/contact', t('संपर्क', 'Contact')], ['/privacy', t('गोपनीयता नीति', 'Privacy policy')], ['/terms', t('नियम व शर्तें', 'Terms of use')]].map(([to, l]) => <li key={to}><Link to={to} className="hover:text-white">{l}</Link></li>)}
             </ul>

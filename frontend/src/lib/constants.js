@@ -28,6 +28,7 @@ export const ARTICLE_STATUS = {
   rejected: { label: 'Rejected', tone: 'red' },
   scheduled: { label: 'Scheduled', tone: 'blue' },
   unpublished: { label: 'Unpublished', tone: 'zinc' },
+  archived: { label: 'Archived', tone: 'zinc' },
 };
 
 export const ACCOUNT_STATUS = {

@@ -3,12 +3,14 @@ import { Link, useLang, catName, articlePath } from '../../i18n';
 import { useFetch } from '../../lib/useFetch';
 import { fmtTime } from '../../lib/format';
 import { useSite } from '../../context/SiteContext';
-import { LeadStory, StoryCard, StoryRow, TextItem, SectionHeading } from '../../components/news/Cards';
+import { LeadStory, StoryCard, StoryRow, TextItem, SectionHeading, VideoCard } from '../../components/news/Cards';
 import AdSlot from '../../components/news/AdSlot';
 import PollCard from '../../components/news/PollCard';
 import Seo from '../../components/news/Seo';
+import { TotalViewsCard } from '../../components/layout/TotalViews';
+import { LiveSidebar } from '../../components/live/LiveWidgets';
 import { Spinner, ErrorBox } from '../../components/ui';
-import { YoutubeIcon } from '../../components/ui/SocialIcons';
+import { YoutubeIcon, FacebookIcon, InstagramIcon } from '../../components/ui/SocialIcons';
 
 function CategoryBlock({ section }) {
   const { lang } = useLang();
@@ -24,11 +26,13 @@ function CategoryBlock({ section }) {
   );
 }
 
-export function Sidebar({ poll, trending }) {
+export function Sidebar({ poll, trending, showViews = false }) {
   const { settings } = useSite();
   const { t } = useLang();
   return (
     <div className="space-y-8">
+      {showViews && <TotalViewsCard />}
+      {showViews && <LiveSidebar />}
       {poll && <PollCard poll={poll} compact />}
       {trending?.length > 0 && (
         <section aria-labelledby="trending-h">
@@ -52,6 +56,22 @@ export function Sidebar({ poll, trending }) {
           <p className="mt-3 font-display text-2xl font-semibold leading-tight">{t('ख़बरें देखिए वीडियो में', 'Watch the news on video')}</p>
           <p className="mt-1 text-sm text-white/70">{t('यूपी जनसंवाद न्यूज़ के YouTube चैनल पर ग्राउंड रिपोर्ट और लाइव कवरेज।', 'Ground reports and live coverage on the UP Jansamvad News YouTube channel.')}</p>
           <span className="mt-4 inline-flex h-10 items-center rounded-md bg-[#FF0000] px-4 text-sm font-semibold group-hover:bg-[#d90000]">{t('चैनल सब्सक्राइब करें', 'Subscribe to the channel')}</span>
+        </a>
+      )}
+      {settings.social?.facebook && (
+        <a href={settings.social.facebook} target="_blank" rel="noopener noreferrer" className="group block overflow-hidden rounded-md bg-ink p-5 text-white">
+          <span className="flex size-10 items-center justify-center rounded-full bg-[#1877F2]"><FacebookIcon className="size-6 text-white" /></span>
+          <p className="mt-3 font-display text-2xl font-semibold leading-tight">{t('फ़ेसबुक पर जुड़िए', 'Join us on Facebook')}</p>
+          <p className="mt-1 text-sm text-white/70">{t('हर ताज़ा ख़बर, वीडियो और लाइव अपडेट सबसे पहले अपनी फ़ीड में पाएं।', 'Get every update, video and live report first in your feed.')}</p>
+          <span className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-[#1877F2] px-4 text-sm font-semibold group-hover:bg-[#0f65d6]"><FacebookIcon className="size-4" />{t('पेज फ़ॉलो करें', 'Follow the page')}</span>
+        </a>
+      )}
+      {settings.social?.instagram && (
+        <a href={settings.social.instagram} target="_blank" rel="noopener noreferrer" className="group block overflow-hidden rounded-md bg-ink p-5 text-white">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af]"><InstagramIcon className="size-6 text-white" /></span>
+          <p className="mt-3 font-display text-2xl font-semibold leading-tight">{t('इंस्टाग्राम पर देखिए', 'See us on Instagram')}</p>
+          <p className="mt-1 text-sm text-white/70">{t('ख़बरों की तस्वीरें, रील्स और ख़ास पल रोज़ाना।', 'News photos, reels and special moments every day.')}</p>
+          <span className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-gradient-to-r from-[#f58529] via-[#dd2a7b] to-[#8134af] px-4 text-sm font-semibold group-hover:brightness-110"><InstagramIcon className="size-4" />{t('फ़ॉलो करें', 'Follow')}</span>
         </a>
       )}
     </div>
@@ -135,7 +155,7 @@ export default function Home() {
             </div>
           ))}
         </div>
-        <aside className="lg:col-span-4"><div className="lg:sticky lg:top-16"><Sidebar poll={poll} trending={trending} /></div></aside>
+        <aside className="lg:col-span-4"><div className="lg:sticky lg:top-16"><Sidebar poll={poll} trending={trending} showViews /></div></aside>
       </div>
 
       {videos.length > 0 && (
@@ -146,7 +166,7 @@ export default function Home() {
               <Link to="/search?video=true" className="mb-1 text-sm font-semibold text-marigold hover:underline">{t('और वीडियो', 'More videos')}</Link>
             </div>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 [&_h3]:text-white [&_p]:text-white/60">
-              {videos.map((a) => <StoryCard key={a._id} a={a} />)}
+              {videos.map((a) => <VideoCard key={a._id} a={a} />)}
             </div>
           </div>
         </section>

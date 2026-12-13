@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import { PenSquare, FileText, Clock, CheckCircle2, XCircle, AlertTriangle, IdCard, FileSignature, Bell, Paperclip, Download, Eye, Trash2, CalendarDays, MapPin } from 'lucide-react';
 import { api, apiUrl, errMsg, mediaUrl } from '../../lib/api';
 import { useFetch } from '../../lib/useFetch';
-import { enDateTime, enDate, timeAgo } from '../../lib/format';
+import { enDateTime, enDate, timeAgo, num } from '../../lib/format';
+import { useTotalViews } from '../../components/layout/TotalViews';
 import { ARTICLE_STATUS } from '../../lib/constants';
 import { articlePath, LangTag } from '../../i18n';
 import { useAuth } from '../../context/AuthContext';
@@ -15,12 +16,15 @@ import { Button, Spinner, Empty, StatusBadge, Tabs, Pagination, Badge, ErrorBox,
 export function ReporterDashboard() {
   const { user } = useAuth();
   const { data, loading } = useFetch('/reporter/dashboard');
+  const siteViews = useTotalViews();
   if (loading && !data) return <Spinner />;
   const c = data?.counts || {};
   const docs = data?.documents || [];
+  const cardNo = docs.find((d) => d.type === 'idcard')?.number;
+  const refNo = docs.find((d) => d.type === 'letter')?.number;
   return (
     <div>
-      <PageHeader title={`नमस्ते, ${user.name.split(' ')[0]}`} description={`${user.reporter?.designation || 'Reporter'} · ${user.reporter?.district || ''} · ID ${user.reporter?.reporterId || '—'}`}
+      <PageHeader title={`नमस्ते, ${user.name.split(' ')[0]}`} description={`${user.reporter?.designation || 'Reporter'} · ${user.reporter?.district || ''} · ID ${user.reporter?.reporterId || '—'}${cardNo ? ` · I-Card No. ${cardNo}` : ''}`}
         actions={<Link to="/reporter/articles/new"><Button icon={PenSquare}>ख़बर भेजें</Button></Link>} />
       {user.reporter?.permissions?.directPublish && <p className="mb-4 rounded-md bg-emerald-50 px-4 py-2 text-sm text-emerald-900">आपको सीधे प्रकाशन (direct publishing) की अनुमति है। आपकी ख़बरें बिना मंज़ूरी के प्रकाशित होंगी।</p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -30,6 +34,10 @@ export function ReporterDashboard() {
         <Stat label="प्रकाशित" value={c.published || 0} to="/reporter/articles?status=published" tone="green" />
         <Stat label="सुधार चाहिए" value={c.correction || 0} to="/reporter/articles?status=correction" tone="gold" />
         <Stat label="अस्वीकृत" value={c.rejected || 0} to="/reporter/articles?status=rejected" tone="red" />
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Stat label="मेरी ख़बरों के कुल व्यूज़ (My article views)" value={num(data?.myViews || 0)} to="/reporter/articles?status=published" tone="brand" hint="आपकी सभी ख़बरों को कितनी बार पढ़ा गया" />
+        {siteViews != null && <Stat label="वेबसाइट के कुल व्यूज़ (Website total views)" value={num(siteViews)} tone="blue" hint="पूरी वेबसाइट पर पढ़ी गई ख़बरें" />}
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Card title="हाल की ख़बरों की स्थिति" actions={<Link to="/reporter/articles" className="text-sm font-semibold text-brand">सभी देखें</Link>}>
@@ -55,6 +63,12 @@ export function ReporterDashboard() {
                 <Link key={l} to={to} className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-sm font-semibold hover:border-brand hover:text-brand"><I className="size-4" />{l}</Link>
               ))}
             </div>
+            {docs.length > 0 && (
+              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-mist px-3 py-2 text-sm">
+                <dt className="text-muted">आई-कार्ड नं. (I-Card No.)</dt><dd className="font-semibold">{cardNo || '—'}</dd>
+                <dt className="text-muted">नियुक्ति पत्र संदर्भ सं. (Ref. No.)</dt><dd className="font-semibold">{refNo || '—'}</dd>
+              </dl>
+            )}
             {docs.length === 0 && <p className="mt-3 text-xs text-muted">आपका आईडी कार्ड और नियुक्ति पत्र एडमिन द्वारा जारी होने के बाद यहां मिलेगा।</p>}
           </Card>
           <Card title={`सूचनाएं ${data?.unreadNotices ? `(${data.unreadNotices} नई)` : ''}`} actions={<Link to="/reporter/notices" className="text-sm font-semibold text-brand">सभी</Link>}>
@@ -152,7 +166,7 @@ export function ReporterDocuments() {
   const { user } = useAuth();
   if (loading) return <Spinner />;
   const find = (t) => data?.items?.find((d) => d.type === t);
-  const Doc = ({ type, title, icon: I, desc }) => {
+  const Doc = ({ type, title, icon: I, desc, numberLabel }) => {
     const d = find(type);
     return (
       <Card>
@@ -163,7 +177,8 @@ export function ReporterDocuments() {
             <p className="text-sm text-muted">{desc}</p>
             {d ? (
               <>
-                <p className="mt-2 text-sm">No. <b>{d.number}</b> · Version {d.version} · Issued {enDate(d.createdAt)}</p>
+                <p className="mt-2 text-sm">{numberLabel}: <b className="font-mono text-base">{d.number}</b></p>
+                <p className="text-xs text-muted">Version {d.version} · Issued {enDate(d.createdAt)}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a href={apiUrl(`/documents/${d._id}/pdf`)} target="_blank" rel="noopener"><Button variant="outline" icon={Eye}>View</Button></a>
                   <a href={apiUrl(`/documents/${d._id}/pdf?download=1`)}><Button icon={Download}>Download PDF</Button></a>
@@ -179,8 +194,8 @@ export function ReporterDocuments() {
     <div>
       <PageHeader title="My documents / मेरे दस्तावेज़" description="You can download only your own current ID card and joining letter." />
       <div className="grid gap-6 md:grid-cols-2">
-        <Doc type="idcard" title="Press ID card" icon={IdCard} desc="Print-ready PDF, front and back (CR80 size)." />
-        <Doc type="letter" title="Joining letter" icon={FileSignature} desc="Appointment letter on the official letterhead." />
+        <Doc type="idcard" title="Press ID card" icon={IdCard} numberLabel="I-Card No." desc="Print-ready PDF, front and back (CR80 size)." />
+        <Doc type="letter" title="Joining letter" icon={FileSignature} numberLabel="Ref. No." desc="Appointment letter on the official letterhead." />
       </div>
       <p className="mt-6 text-sm text-muted">Anyone can verify your card at <Link to={`/verify/${user.reporter?.reporterId}`} className="font-semibold text-brand">{window.location.host}/verify/{user.reporter?.reporterId}</Link> or by scanning the QR code on it.</p>
     </div>

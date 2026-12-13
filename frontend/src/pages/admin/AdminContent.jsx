@@ -12,8 +12,75 @@ import { articlePath, LangTag } from '../../i18n';
 import { Button, Input, Select, Textarea, Spinner, Empty, StatusBadge, Tabs, Pagination, Badge, Modal, Toggle, ImageUpload, ErrorBox, useConfirm } from '../../components/ui';
 
 // =============================================================== DASHBOARD
+const istKey = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+const shortDay = (d) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(d);
+
+// Article reads: totals, a 30-day chart, and the editable "Total views" number shown on the website
+function ViewsPanel({ views, onSaved }) {
+  const [edit, setEdit] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 864e5);
+    const key = istKey(d);
+    days.push({ key, label: shortDay(d), n: views.perDay.find((x) => x._id === key)?.n || 0 });
+  }
+  const max = Math.max(1, ...days.map((d) => d.n));
+  const avg = Math.round(views.last30 / 30);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put('/admin/view-counter', { displayed: Number(edit.displayed || 0), show: edit.show });
+      toast.success('Total views updated');
+      setEdit(null);
+      onSaved();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="relative col-span-2 overflow-hidden rounded-lg border border-line bg-white px-4 pb-3 pt-4 md:col-span-1">
+          <span className="absolute inset-x-0 top-0 h-1 bg-brand" />
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-medium text-muted">Total views on website</p>
+            <button type="button" onClick={() => setEdit({ displayed: String(views.displayed), show: views.show })} className="-mr-1 -mt-1 rounded p-1 text-muted hover:bg-mist hover:text-brand" aria-label="Edit total views"><Pencil className="size-4" /></button>
+          </div>
+          <p className="mt-1 font-display text-[2.1rem] font-bold leading-none">{num(views.displayed)}</p>
+          <p className="mt-1 text-xs text-muted">{views.show ? 'Shown in the header and footer' : 'Hidden on the website'}{views.offset ? ` · real reads ${num(views.real)}` : ''}</p>
+        </div>
+        <Stat label="Article reads (real)" value={num(views.real)} tone="ink" hint="Sum of all article view counts" />
+        <Stat label="Views today" value={num(views.today)} tone="green" />
+        <Stat label="Views, last 30 days" value={num(views.last30)} tone="blue" hint={`About ${num(avg)} a day`} />
+      </div>
+      <Card title="Views per day, last 30 days" className="mt-6">
+        <div className="flex h-48 items-end gap-[3px]" role="img" aria-label={`Views per day: ${days.map((d) => `${d.label} ${d.n}`).join(', ')}`}>
+          {days.map((d) => (
+            <div key={d.key} className="group relative flex h-full flex-1 flex-col items-center justify-end">
+              <span className="pointer-events-none absolute -top-1 z-10 hidden -translate-y-full whitespace-nowrap rounded bg-ink px-2 py-1 text-[0.7rem] font-semibold text-white group-hover:block">{d.label}: {num(d.n)}</span>
+              <div className="w-full rounded-t bg-sky-700 transition-colors group-hover:bg-brand" style={{ height: `${(d.n / max) * 100}%`, minHeight: d.n ? 3 : 1, opacity: d.n ? 1 : 0.2 }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex gap-[3px] text-center text-[0.65rem] text-muted">{days.map((d, i) => <span key={d.key} className="flex-1 whitespace-nowrap">{i % 5 === 4 || i === 0 ? d.label : ''}</span>)}</div>
+        {views.last30 === 0 && <p className="mt-3 text-sm text-muted">Daily counts start from when this feature went live; new reads will appear here.</p>}
+      </Card>
+      <Modal open={Boolean(edit)} onClose={() => setEdit(null)} title="Total views on website" size="sm"
+        footer={<><Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></>}>
+        {edit && (
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+            <Input label="Number to show" inputMode="numeric" value={edit.displayed} onChange={(e) => setEdit({ ...edit, displayed: e.target.value.replace(/\D/g, '').slice(0, 12) })}
+              hint={`Real article reads: ${num(views.real)}. New reads are added on top of the number you set.`} />
+            <Toggle label="Show on website (header and footer)" checked={edit.show} onChange={(v) => setEdit({ ...edit, show: v })} />
+            <button type="button" className="text-sm font-semibold text-brand hover:underline" onClick={() => setEdit({ ...edit, displayed: String(views.real) })}>Reset to real count</button>
+          </form>
+        )}
+      </Modal>
+    </>
+  );
+}
+
 export function AdminDashboard() {
-  const { data, loading } = useFetch('/admin/dashboard');
+  const { data, loading, reload } = useFetch('/admin/dashboard');
   if (loading && !data) return <Spinner />;
   const a = data.articles; const r = data.reporters;
   const days = [];
@@ -31,6 +98,8 @@ export function AdminDashboard() {
         <Stat label="Published articles" value={num(a.published || 0)} to="/admin/articles?status=published" tone="green" />
         <Stat label="Total articles" value={num(a.total)} to="/admin/articles" />
         <Stat label="Rejected articles" value={a.rejected || 0} to="/admin/articles?status=rejected" tone="red" />
+        <Stat label="Archived articles" value={num(a.archived || 0)} to="/admin/articles?status=archived" tone="ink"
+          hint={data.archive?.enabled ? `Auto-archive on · older than ${data.archive.months} months` : 'Auto-archive is off (Settings)'} />
         <Stat label="Pending reporter registrations" value={r.pending || 0} to="/admin/reporters?status=pending" tone="brand" />
         <Stat label="Active reporters" value={r.active || 0} to="/admin/reporters?status=active" tone="green" hint={`${r.total} total`} />
         <Stat label="Registered users" value={num(data.users)} to="/admin/users" tone="blue" />
@@ -40,6 +109,7 @@ export function AdminDashboard() {
         <Stat label="Active / closed polls" value={`${data.polls.active} / ${data.polls.closed}`} to="/admin/polls" />
         <Stat label="Correction requests" value={data.corrections} to="/admin/corrections" tone="amber" hint={`${data.unreadMessages} unread contact messages`} />
       </div>
+      {data.views && <ViewsPanel views={data.views} onSaved={reload} />}
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <Card title="Articles published, last 14 days">
           <div className="flex h-44 items-end gap-1.5" role="img" aria-label={`Published per day: ${days.map((d) => `${d.label} ${d.n}`).join(', ')}`}>
@@ -80,6 +150,7 @@ export function AdminDashboard() {
 const ART_TABS = [
   { value: '', label: 'All' }, { value: 'pending', label: 'Pending review' }, { value: 'published', label: 'Published' }, { value: 'scheduled', label: 'Scheduled' },
   { value: 'draft', label: 'Drafts' }, { value: 'correction', label: 'Correction' }, { value: 'rejected', label: 'Rejected' }, { value: 'unpublished', label: 'Unpublished' },
+  { value: 'archived', label: 'Archived' },
 ];
 
 export function AdminArticles({ approvals }) {
@@ -171,6 +242,7 @@ function ReviewActions({ article, onDone }) {
   const s = article.status;
   return (
     <div className="space-y-3">
+      {s === 'archived' && <p className="rounded bg-mist px-3 py-2 text-sm">Archived{article.archivedAt ? ` on ${enDate(article.archivedAt)}` : ''} because it was older than the archive age. It is hidden from the website and its images were deleted. <b>Approve &amp; publish</b> puts it back online with today’s date.</p>}
       <Textarea label="Note to reporter" rows={2} value={note} onChange={(e) => setNote(e.target.value)} hint="Required for rejection or correction" />
       {['pending', 'draft', 'correction', 'rejected', 'unpublished', 'scheduled'].includes(s) && <Input type="datetime-local" label="Publish at (optional)" value={when} onChange={(e) => setWhen(e.target.value)} hint="Leave empty to publish now" />}
       <div className="flex flex-wrap gap-2">

@@ -21,7 +21,7 @@ const EDITABLE = ['draft', 'pending', 'correction', 'rejected'];
 router.get('/dashboard', asyncHandler(async (req, res) => {
   const me = req.user._id;
   const [byStatus, recent, notices, unreadNotices, docs] = await Promise.all([
-    Article.aggregate([{ $match: { author: me } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+    Article.aggregate([{ $match: { author: me } }, { $group: { _id: '$status', n: { $sum: 1 }, views: { $sum: '$views' } } }]),
     Article.find({ author: me }).select('language title slug status reviewNote updatedAt publishedAt').sort({ updatedAt: -1 }).limit(6).lean(),
     Notice.find(noticeFilter(req.user)).select('-readBy -reporters -districts').sort({ priority: -1, publishAt: -1 }).limit(5).lean(),
     Notice.countDocuments({ ...noticeFilter(req.user), readBy: { $ne: me } }),
@@ -29,7 +29,8 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
   ]);
   const counts = Object.fromEntries(byStatus.map((s) => [s._id, s.n]));
   const total = byStatus.reduce((a, s) => a + s.n, 0);
-  res.json({ counts: { total, ...counts }, recent, notices, unreadNotices, documents: docs });
+  const myViews = byStatus.reduce((a, s) => a + (s.views || 0), 0); // reads of this reporter's articles
+  res.json({ counts: { total, ...counts }, myViews, recent, notices, unreadNotices, documents: docs });
 }));
 
 // ---------- My articles

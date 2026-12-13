@@ -10,6 +10,16 @@ export async function nextSeq(name) {
   return c.seq;
 }
 
+// ---- Article views per day (IST calendar day), for the admin "views" chart
+// No default on `views`: with a default, Mongoose adds it on upsert alongside $inc and MongoDB rejects the update as a conflict.
+const dailyViewSchema = new Schema({ _id: String /* YYYY-MM-DD */, views: Number }, { versionKey: false });
+export const DailyView = mongoose.model('DailyView', dailyViewSchema);
+export const istDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+
+// ---- Cached data from outside services (weather, market, cricket), shared by every server instance
+const liveCacheSchema = new Schema({ _id: String, data: Schema.Types.Mixed, fetchedAt: Date }, { versionKey: false });
+export const LiveCache = mongoose.model('LiveCache', liveCacheSchema);
+
 // ---- Audit log
 const auditSchema = new Schema(
   {

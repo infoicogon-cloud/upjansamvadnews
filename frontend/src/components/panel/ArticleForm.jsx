@@ -81,7 +81,7 @@ export default function ArticleForm({ article, mode = 'reporter', onSaved }) {
     }
   };
 
-  const reporterLocked = !isAdmin && ['scheduled', 'unpublished'].includes(status);
+  const reporterLocked = !isAdmin && ['scheduled', 'unpublished', 'archived'].includes(status);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_340px]">

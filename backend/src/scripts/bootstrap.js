@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import '../models/all.js';
 import User from '../models/User.js';
-import Article from '../models/Article.js';
+import Article, { cleanVideoUrl, youtubeId } from '../models/Article.js';
 import Notification from '../models/Notification.js';
 import Category from '../models/Category.js';
 import Settings, { getSettings, clearSettingsCache } from '../models/Settings.js';
@@ -25,7 +25,7 @@ export const DEFAULT_CATEGORIES = [
  * Bump DB_VERSION whenever indexes or one-time data fixes change. The work below then runs once
  * (recorded in settings.dbVersion) instead of on every start, which keeps Vercel cold starts fast.
  */
-export const DB_VERSION = 3;
+export const DB_VERSION = 6; // 4: unique index on reporter.cardNo (I-Card No.) · 5: on reporter.letterRefNo (letter Ref. No.) · 6: clean video links
 
 export async function maintainDatabase({ force = false } = {}) {
   const settings = await getSettings({ fresh: true });
@@ -33,7 +33,13 @@ export async function maintainDatabase({ force = false } = {}) {
   const t = Date.now();
   // Data fixes (idempotent)
   await Article.updateMany({ language: { $exists: false } }, { $set: { language: 'hi' } });
-  await Article.updateMany({ videoUrl: { $nin: [null, ''] }, hasVideo: { $ne: true } }, { $set: { hasVideo: true } });
+  // Video flag: only a real YouTube link counts (invisible copy-paste characters used to make empty links look like videos)
+  for (const a of await Article.find({ $or: [{ hasVideo: true }, { videoUrl: { $nin: [null, ''] } }] }).select('videoUrl hasVideo').lean()) {
+    const url = cleanVideoUrl(a.videoUrl);
+    const hasVideo = Boolean(youtubeId(url));
+    // eslint-disable-next-line no-await-in-loop
+    if (url !== (a.videoUrl || '') || hasVideo !== Boolean(a.hasVideo)) await Article.updateOne({ _id: a._id }, url ? { $set: { videoUrl: url, hasVideo } } : { $set: { hasVideo: false }, $unset: { videoUrl: 1 } });
+  }
   // Broadcast notifications no longer keep a list of every reader (see routes/notifications.js).
   await Notification.updateMany({ audience: { $ne: 'user' }, 'readBy.0': { $exists: true } }, { $unset: { readBy: 1 } });
   for (const c of DEFAULT_CATEGORIES) {

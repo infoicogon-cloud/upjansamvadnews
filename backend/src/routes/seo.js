@@ -29,7 +29,7 @@ seoRouter.get('/sitemap.xml', async (_req, res, next) => {
     const urls = [
       ...editions.flatMap((e) => [
         { loc: `${env.SITE_URL}${e || '/'}`, changefreq: 'always', priority: '1.0' },
-        ...['latest', 'breaking', 'polls', 'events', 'districts', 'about', 'contact'].map((p) => ({ loc: `${env.SITE_URL}${e}/${p}`, changefreq: 'hourly', priority: '0.6' })),
+        ...['latest', 'breaking', 'polls', 'events', 'districts', 'about', 'contact', ...(s.advertise?.enabled ? ['advertise'] : [])].map((p) => ({ loc: `${env.SITE_URL}${e}/${p}`, changefreq: 'hourly', priority: '0.6' })),
         ...cats.map((c) => ({ loc: `${env.SITE_URL}${e}/category/${c.slug}`, lastmod: c.updatedAt, changefreq: 'hourly', priority: '0.8' })),
       ]),
       ...articles.map((a) => ({ loc: `${env.SITE_URL}${articlePath(a)}`, lastmod: a.updatedAt, priority: '0.7' })),

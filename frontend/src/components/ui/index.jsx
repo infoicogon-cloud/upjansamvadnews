@@ -142,15 +142,25 @@ export function StatusBadge({ map, value }) {
 // ------------------------------------------------------------------ Modal
 export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
   const ref = useRef(null);
+  // onClose is usually a new arrow function on every render. Keep it in a ref so the effect below runs only when the
+  // modal opens: otherwise each keystroke re-ran it and pulled focus out of the field being typed in.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current?.();
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    setTimeout(() => ref.current?.querySelector('input,textarea,select,button')?.focus(), 30);
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, [open, onClose]);
+    // Focus the first form field once on open; fall back to the first action button (never the header close button)
+    const t = setTimeout(() => {
+      const root = ref.current;
+      if (!root || root.contains(document.activeElement)) return;
+      (root.querySelector('[data-modal-body] :is(input,textarea,select):not([disabled]):not([type="hidden"])')
+        || root.querySelector('[data-modal-body] button:not([disabled]), [data-modal-footer] button:not([disabled])'))?.focus();
+    }, 30);
+    return () => { clearTimeout(t); document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [open]);
   if (!open) return null;
   const w = { sm: 'max-w-md', md: 'max-w-2xl', lg: 'max-w-4xl', xl: 'max-w-6xl' }[size];
   return (
@@ -160,8 +170,8 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
           <h2 className="font-display text-xl font-semibold">{title}</h2>
           <button type="button" onClick={onClose} className="rounded p-1 hover:bg-mist" aria-label="Close"><X className="size-5" /></button>
         </div>
-        <div className="px-5 py-4">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        <div data-modal-body className="px-5 py-4">{children}</div>
+        {footer && <div data-modal-footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
   );
@@ -259,10 +269,10 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
-export function Avatar({ src, name, size = 'size-9' }) {
+export function Avatar({ src, name, size = 'size-9', className, fallbackClass = 'bg-ink text-white' }) {
   return src ? (
-    <img src={mediaUrl(src)} alt="" className={cx(size, 'shrink-0 rounded-full object-cover')} />
+    <img src={mediaUrl(src)} alt="" className={cx(size, 'shrink-0 rounded-full object-cover', className)} />
   ) : (
-    <span className={cx(size, 'inline-flex shrink-0 items-center justify-center rounded-full bg-ink font-display font-semibold text-white')}>{(name || '?').trim().charAt(0).toUpperCase()}</span>
+    <span className={cx(size, 'inline-flex shrink-0 items-center justify-center rounded-full font-display font-semibold', fallbackClass, className)}>{(name || '?').trim().charAt(0).toUpperCase()}</span>
   );
 }

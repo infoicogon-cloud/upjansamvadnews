@@ -48,8 +48,13 @@ export const toDateInput = (d) => (ok(d) ? toLocalInput(d).slice(0, 10) : '');
 
 export const num = (n) => new Intl.NumberFormat('en-IN').format(n || 0);
 
+/** YouTube video id from any common link form (watch, youtu.be, shorts, live, embed); ignores invisible copy-paste characters */
+export function youtubeId(url) {
+  const clean = String(url || '').replace(/[\u200B-\u200F\u2060\uFEFF\s]/g, '');
+  return /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/.exec(clean)?.[1] || null;
+}
+
 export function youtubeEmbed(url) {
-  if (!url) return null;
-  const m = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/.exec(url);
-  return m ? `https://www.youtube-nocookie.com/embed/${m[1]}` : null;
+  const id = youtubeId(url);
+  return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
 }

@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'rea
 import { Toaster } from 'sonner';
 import {
   LayoutDashboard, Newspaper, ClipboardCheck, Users, UserPlus, IdCard, FileSignature, UserRound, FolderTree, Image, MonitorUp, MessageSquare, BarChart3,
-  Bell, CalendarDays, FileBarChart, History, Settings, Mail, ShieldCheck, PenSquare, FileText, KeyRound, UserCog,
+  Bell, CalendarDays, FileBarChart, History, Settings, Mail, ShieldCheck, PenSquare, FileText, KeyRound, UserCog, Sparkles,
 } from 'lucide-react';
 import { AuthProvider, useAuth, homeFor } from './context/AuthContext';
 import { SiteProvider } from './context/SiteContext';
@@ -15,8 +15,9 @@ import ArticlePage from './pages/public/Article';
 import { CategoryPage, LatestPage, BreakingPage, DistrictPage, DistrictsPage, SearchPage, TagPage, AuthorPage } from './pages/public/ArticleList';
 import PollsPage from './pages/public/Polls';
 import EventsPage from './pages/public/Events';
-import { AboutPage, ContactPage, PrivacyPage, TermsPage, VerifyPage } from './pages/public/Static';
+import { AboutPage, ContactPage, PrivacyPage, TermsPage, VerifyPage, AdvertisePage } from './pages/public/Static';
 import NotFound from './pages/public/NotFound';
+import { WeatherPage, MarketPage, CricketPage, RashifalPage } from './pages/public/Live';
 import { LoginPage, RegisterPage, ReporterRegisterPage, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/Auth';
 
 const PanelLayout = lazy(() => import('./components/panel/PanelLayout'));
@@ -33,7 +34,7 @@ const P = {
   ADash: lz(AC, 'AdminDashboard'), AArticles: lz(AC, 'AdminArticles'), AEdit: lz(AC, 'AdminArticleEdit'), AComments: lz(AC, 'AdminComments'), ACats: lz(AC, 'AdminCategories'),
   AReporters: lz(AP, 'AdminReporters'), AReporter: lz(AP, 'AdminReporterDetail'), ADoc: lz(AP, 'DocumentMaker'), ACorr: lz(AP, 'AdminCorrections'), AUsers: lz(AP, 'AdminUsers'),
   AAds: lz(AS, 'AdminAds'), APopups: lz(AS, 'AdminPopups'), APolls: lz(AS, 'AdminPolls'), ANotif: lz(AS, 'AdminNotifications'), ANotices: lz(AS, 'AdminNotices'),
-  AReports: lz(AS, 'AdminReports'), AAudit: lz(AS, 'AdminAudit'), AMessages: lz(AS, 'AdminMessages'), ASettings: lz(AS, 'AdminSettings'),
+  AReports: lz(AS, 'AdminReports'), AAudit: lz(AS, 'AdminAudit'), AMessages: lz(AS, 'AdminMessages'), ASettings: lz(AS, 'AdminSettings'), ARashifal: lz(AS, 'AdminRashifal'),
 };
 
 function ScrollToTop() {
@@ -55,7 +56,7 @@ function RequireRole({ roles }) {
 const PUBLIC_PAGES = [
   ['news/:slug', <ArticlePage />], ['category/:slug', <CategoryPage />], ['latest', <LatestPage />], ['breaking', <BreakingPage />],
   ['districts', <DistrictsPage />], ['district/:name', <DistrictPage />], ['tag/:tag', <TagPage />], ['author/:id', <AuthorPage />],
-  ['search', <SearchPage />], ['polls', <PollsPage />], ['events', <EventsPage />], ['about', <AboutPage />], ['contact', <ContactPage />],
+  ['search', <SearchPage />], ['polls', <PollsPage />], ['events', <EventsPage />], ['about', <AboutPage />], ['contact', <ContactPage />], ['advertise', <AdvertisePage />], ['weather', <WeatherPage />], ['market', <MarketPage />], ['cricket', <CricketPage />], ['rashifal', <RashifalPage />],
   ['privacy', <PrivacyPage />], ['terms', <TermsPage />], ['verify', <VerifyPage />], ['verify/:id', <VerifyPage />],
   ['login', <LoginPage />], ['register', <RegisterPage />], ['reporter-register', <ReporterRegisterPage />],
   ['forgot-password', <ForgotPasswordPage />], ['reset-password/:token', <ResetPasswordPage />], ['verify-email/:token', <VerifyEmailPage />],
@@ -72,6 +73,7 @@ const ADMIN_MENU = [
   { to: '/admin/articles', label: 'Articles', icon: Newspaper },
   { to: '/admin/approvals', label: 'Article approvals', icon: ClipboardCheck },
   { to: '/admin/categories', label: 'Categories', icon: FolderTree },
+  { to: '/admin/rashifal', label: 'Daily rashifal', icon: Sparkles },
   { to: '/admin/comments', label: 'Comments', icon: MessageSquare },
   { section: 'Reporters' },
   { to: '/admin/reporters', label: 'Reporters', icon: Users, end: true },
@@ -93,6 +95,7 @@ const ADMIN_MENU = [
   { to: '/admin/audit', label: 'Activity log', icon: History },
   { to: '/admin/admins', label: 'Administrators', icon: ShieldCheck },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
+  { to: '/admin/profile', label: 'My profile & password', icon: KeyRound },
 ];
 
 const REPORTER_MENU = [
@@ -172,6 +175,7 @@ export default function App() {
                     <Route path="reports" element={<P.AReports />} />
                     <Route path="audit" element={<P.AAudit />} />
                     <Route path="settings" element={<P.ASettings />} />
+                    <Route path="rashifal" element={<P.ARashifal />} />
                     <Route path="profile" element={<P.Profile />} />
                   </Route>
                 </Route>

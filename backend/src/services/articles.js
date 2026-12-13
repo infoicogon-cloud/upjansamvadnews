@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import mongoose from 'mongoose';
-import Article from '../models/Article.js';
+import Article, { cleanVideoUrl, youtubeId } from '../models/Article.js';
 import Category from '../models/Category.js';
 import { ApiError } from '../utils/ApiError.js';
 import { cleanHtml, cleanText, stripHtml } from '../utils/html.js';
@@ -27,7 +27,9 @@ export const articleInput = z.object({
   featuredImage: optStr(500),
   featuredImageCaption: optStr(300),
   images: z.array(z.string().max(500)).max(20).optional(),
-  videoUrl: optStr(500),
+  videoUrl: z.string().max(500).optional().or(z.null().transform(() => undefined))
+    .transform((v) => (v == null ? v : cleanVideoUrl(v)))
+    .refine((v) => !v || youtubeId(v), 'Enter a YouTube video link (youtube.com/watch?v=…, youtu.be/…, or a Shorts/Live link)'),
   location: optStr(150),
   district: optStr(80),
   tags: z.union([z.array(z.string()), z.string()]).optional()

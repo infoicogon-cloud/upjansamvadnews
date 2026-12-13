@@ -6,6 +6,8 @@ const { Schema } = mongoose;
 const reporterSchema = new Schema(
   {
     reporterId: String, // e.g. UPJ-2026-0001 (assigned on approval)
+    cardNo: String, // I-Card number printed on the ID card (set by admin, or auto-assigned on first issue)
+    letterRefNo: String, // Ref. No. printed on the joining letter, e.g. UPJSN/2026/0012 (set by admin, or auto-assigned on first issue)
     fatherName: String,
     address: String,
     district: String,
@@ -69,6 +71,14 @@ userSchema.index({ mobile: 1 }, { unique: true, partialFilterExpression: { mobil
 userSchema.index(
   { 'reporter.reporterId': 1 },
   { unique: true, partialFilterExpression: { 'reporter.reporterId': { $type: 'string' } } },
+);
+userSchema.index(
+  { 'reporter.cardNo': 1 },
+  { unique: true, partialFilterExpression: { 'reporter.cardNo': { $type: 'string' } } },
+);
+userSchema.index(
+  { 'reporter.letterRefNo': 1 },
+  { unique: true, partialFilterExpression: { 'reporter.letterRefNo': { $type: 'string' } } },
 );
 userSchema.index({ 'reporter.district': 1 });
 

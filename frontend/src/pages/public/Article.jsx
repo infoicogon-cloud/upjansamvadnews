@@ -107,6 +107,23 @@ export default function ArticlePage() {
             </div>
           )}
 
+          {/* Reporter box at the end of the article */}
+          {byline && (
+            <section aria-label={t('रिपोर्टर', 'Reporter')} className="mt-8 flex items-center gap-4 rounded-md border border-line border-l-4 border-l-brand bg-white p-4">
+              <Avatar src={a.author?.photo} name={byline} size="size-20" className="ring-2 ring-marigold/70" fallbackClass="bg-brand text-white text-2xl" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">{t('रिपोर्ट', 'Reported by')}</p>
+                {a.author?._id
+                  ? <Link to={`/author/${a.author._id}`} className="font-display text-[1.35rem] font-bold leading-tight hover:text-brand">{byline}</Link>
+                  : <p className="font-display text-[1.35rem] font-bold leading-tight">{byline}</p>}
+                {(a.author?.designation || a.author?.district) && (
+                  <p className="text-sm text-ink-2">{[a.author.designation, a.author.district && districtName(a.author.district, lang)].filter(Boolean).join(' · ')}</p>
+                )}
+                {a.author?._id && <Link to={`/author/${a.author._id}`} className="mt-1 inline-block text-sm font-semibold text-brand hover:underline">{t('इस रिपोर्टर की सभी ख़बरें →', 'More stories by this reporter →')}</Link>}
+              </div>
+            </section>
+          )}
+
           <div className="mt-8 rounded-md bg-mist p-4"><ShareBar url={url} title={a.title} /></div>
 
           <Comments article={a} />

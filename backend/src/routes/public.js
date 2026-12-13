@@ -9,7 +9,11 @@ import Ad from '../models/Ad.js';
 import Popup from '../models/Popup.js';
 import Notice from '../models/Notice.js';
 import Poll from '../models/Poll.js';
-import { ContactMessage } from '../models/misc.js';
+import IssuedDocument from '../models/IssuedDocument.js';
+import { ContactMessage, DailyView, istDay } from '../models/misc.js';
+import { viewCounter } from '../services/views.js';
+import { weather, weatherCities, market, cricket } from '../services/live.js';
+import Rashifal, { RASHIS } from '../models/Rashifal.js';
 import { getSettings } from '../models/Settings.js';
 import { asyncHandler, ApiError } from '../utils/ApiError.js';
 import { parse, paginate, pageMeta, escapeRegex } from '../utils/validate.js';
@@ -48,6 +52,46 @@ router.get('/settings', cdn(60), asyncHandler(async (_req, res) => {
     englishEdition: s.englishEdition !== false,
     breakingTickerEnabled: s.breakingTickerEnabled, commentsEnabled: s.commentsEnabled, pollRequireLogin: s.pollRequireLogin,
     reporterSelfRegistration: s.reporterSelfRegistration, userRegistration: s.userRegistration,
+    advertiseEnabled: Boolean(s.advertise?.enabled),
+    gaId: s.analytics?.gaId || '', gaSkipStaff: s.analytics?.skipStaff !== false,
+    live: { ticker: s.live?.tickerEnabled !== false, sidebar: s.live?.sidebarEnabled !== false, cricket: Boolean(s.live?.cricketApiKey), weatherCity: s.live?.weatherCity || 'Aligarh' },
+  });
+}));
+
+// ---------- Live widgets (weather, market, cricket, rashifal)
+const liveFail = (res, e) => res.status(503).json({ message: 'Live data is not available right now', detail: e.message });
+router.get('/live/weather', cdn(300), async (req, res) => {
+  try { res.json({ ...(await weather(req.query.city)), cities: weatherCities() }); } catch (e) { liveFail(res, e); }
+});
+router.get('/live/market', cdn(120), async (_req, res) => {
+  try { res.json(await market()); } catch (e) { liveFail(res, e); }
+});
+router.get('/live/cricket', cdn(120), async (_req, res) => {
+  try {
+    const c = await cricket();
+    res.json({ enabled: c.enabled, matches: c.matches || [], fetchedAt: c.fetchedAt, stale: c.stale });
+  } catch (e) { liveFail(res, e); }
+});
+// Today's rashifal (IST); falls back to the latest one written before today
+router.get('/live/rashifal', cdn(300), asyncHandler(async (req, res) => {
+  const today = istDay();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : today;
+  const doc = (await Rashifal.findOne({ date }).lean()) || (date === today ? await Rashifal.findOne({ date: { $lt: today } }).sort({ date: -1 }).lean() : null);
+  res.json({ today, date: doc?.date || null, signs: RASHIS, items: doc?.items || [] });
+}));
+
+// ---------- "Advertise with us" page: bank details + payment QR set by the admin
+router.get('/advertise', cdn(60), asyncHandler(async (_req, res) => {
+  const s = await getSettings();
+  const a = s.advertise?.toObject ? s.advertise.toObject() : s.advertise;
+  if (!a?.enabled) throw ApiError.notFound('This page is not available');
+  res.json({
+    advertise: {
+      ...a,
+      whatsapp: a.whatsapp || s.whatsapp || '',
+      phone: a.phone || s.phone || '',
+      email: s.email || '',
+    },
   });
 }));
 
@@ -193,8 +237,19 @@ router.get('/articles/:slug', cdn(60, 600), asyncHandler(async (req, res) => {
 
 const viewLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { ok: false } });
 router.post('/articles/:slug/view', viewLimiter, asyncHandler(async (req, res) => {
-  await Article.updateOne({ slug: String(req.params.slug), status: 'published' }, { $inc: { views: 1 } });
+  const r = await Article.updateOne({ slug: String(req.params.slug), status: 'published' }, { $inc: { views: 1 } });
+  if (r.modifiedCount) {
+    // The daily count is secondary: a failure here must not turn a counted read into an error
+    await DailyView.updateOne({ _id: istDay() }, { $inc: { views: 1 } }, { upsert: true, setDefaultsOnInsert: false })
+      .catch((e) => console.warn(`[views] daily count failed: ${e.message}`));
+  }
   res.json({ ok: true });
+}));
+
+// ---------- Site-wide "Total views" counter (header / footer)
+router.get('/stats', cdn(60), asyncHandler(async (_req, res) => {
+  const c = await memo('public:views', 60 * 1000, viewCounter);
+  res.json({ totalViews: c.show ? c.displayed : null });
 }));
 
 // ---------- Author page
@@ -210,9 +265,11 @@ router.get('/verify/:reporterId', asyncHandler(async (req, res) => {
   const u = await User.findOne({ role: 'reporter', 'reporter.reporterId': String(req.params.reporterId).toUpperCase() }).lean();
   if (!u) throw ApiError.notFound('No reporter found with this ID');
   const valid = u.status === 'active' && (!u.reporter.validUpto || new Date(u.reporter.validUpto) >= new Date());
+  // Show the number printed on the reporter's current card, so it can be matched against the card in hand
+  const card = await IssuedDocument.findOne({ type: 'idcard', reporter: u._id, isCurrent: true }).select('number').lean();
   res.json({
     reporter: {
-      name: u.name, reporterId: u.reporter.reporterId, designation: u.reporter.designation, district: u.reporter.district,
+      name: u.name, reporterId: u.reporter.reporterId, cardNo: card?.number || u.reporter.cardNo || null, designation: u.reporter.designation, district: u.reporter.district,
       area: u.reporter.area, photo: u.reporter.photo, joiningDate: u.reporter.joiningDate, validUpto: u.reporter.validUpto, status: u.status, valid,
     },
   });

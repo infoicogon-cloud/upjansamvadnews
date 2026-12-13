@@ -63,6 +63,8 @@ export function buildSnapshot(user, settings, extra = {}) {
       cardDesignation: settings.idCard?.signatoryDesignation,
       signatureImage: settings.idCard?.signatureImage,
       stampImage: settings.idCard?.stampImage,
+      letterSignatureImage: settings.letter?.signatureImage || settings.idCard?.signatureImage,
+      letterStampImage: settings.letter?.stampImage || settings.idCard?.stampImage,
     },
     letter: { subject: settings.letter?.subject, body: settings.letter?.body, terms: settings.letter?.terms },
     issuedOn: new Date(),
@@ -166,7 +168,11 @@ function fill(template, s) {
 export async function renderJoiningLetter(s) {
   const doc = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 20, left: 56, right: 56 }, info: { Title: `Joining Letter - ${s.name}`, Author: s.org?.name } });
   const W = doc.page.width; const H = doc.page.height;
-  const [sign, stamp] = await Promise.all([readImageForPdf(s.signatory?.signatureImage), readImageForPdf(s.signatory?.stampImage)]);
+  // Letters issued before the letter had its own signature only carry the ID card one
+  const [sign, stamp] = await Promise.all([
+    readImageForPdf(s.signatory?.letterSignatureImage || s.signatory?.signatureImage),
+    readImageForPdf(s.signatory?.letterStampImage || s.signatory?.stampImage),
+  ]);
   const qr = await QRCode.toBuffer(verifyUrl(s.reporterId), { margin: 0, width: 200 });
 
   // Letterhead: diagonal brand band echoing the logo

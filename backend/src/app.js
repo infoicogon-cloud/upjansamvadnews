@@ -38,8 +38,9 @@ export function createApp() {
         'frame-src': ["'self'", 'https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.vimeo.com', 'https://www.facebook.com'],
         'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
         'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        'script-src': ["'self'"],
-        'connect-src': ["'self'"],
+        // Google Analytics (loaded only when the admin sets a Measurement ID in Settings → SEO)
+        'script-src': ["'self'", 'https://www.googletagmanager.com'],
+        'connect-src': ["'self'", 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'],
         'upgrade-insecure-requests': env.COOKIE_SECURE ? [] : null,
       },
     } : false,

@@ -65,12 +65,15 @@ export function ProfilePage() {
               <p className="font-display text-2xl font-semibold">{user.name}</p>
               <p className="text-sm text-muted">{isReporter ? `${user.reporter?.designation} · ${user.reporter?.district}` : 'Reader account'}</p>
               {isReporter && <p className="text-sm text-muted">Reporter ID: <b>{user.reporter?.reporterId || 'Not assigned'}</b></p>}
+              {isReporter && <p className="text-sm text-muted">I-Card No.: <b>{user.reporter?.cardNo || 'Not issued yet'}</b></p>}
             </div>
           </div>
           {isReporter && (
             <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-4 text-sm">
               <dt className="text-muted">Father&apos;s name</dt><dd>{user.reporter?.fatherName || '—'}</dd>
               <dt className="text-muted">Reporting area</dt><dd>{user.reporter?.area || '—'}</dd>
+              <dt className="text-muted">I-Card No.</dt><dd>{user.reporter?.cardNo || 'Not issued yet'}</dd>
+              <dt className="text-muted">Joining letter Ref. No.</dt><dd>{user.reporter?.letterRefNo || 'Not issued yet'}</dd>
               <dt className="text-muted">Joining date</dt><dd>{enDate(user.reporter?.joiningDate)}</dd>
               <dt className="text-muted">Valid upto</dt><dd>{enDate(user.reporter?.validUpto)}</dd>
               <dt className="text-muted">Publishing</dt><dd>{user.reporter?.permissions?.directPublish ? 'Direct publishing' : 'Needs approval'}</dd>

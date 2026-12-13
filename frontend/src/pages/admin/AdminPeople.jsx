@@ -27,6 +27,7 @@ export function AdminReporters() {
     try {
       const { data: r } = await api.post('/admin/reporters', create);
       toast.success(`Reporter created: ${r.reporter.reporter.reporterId}`);
+      docsToast(r.documents);
       setCreate(null);
       reload();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -96,7 +97,7 @@ export function AdminReporterDetail() {
   useEffect(() => {
     if (r) setF({
       name: r.name, email: r.email || '', mobile: r.mobile || '', fatherName: r.reporter?.fatherName || '', address: r.reporter?.address || '', district: r.reporter?.district || '',
-      area: r.reporter?.area || '', designation: r.reporter?.designation || 'Reporter', reporterId: r.reporter?.reporterId || '', bio: r.reporter?.bio || '',
+      area: r.reporter?.area || '', designation: r.reporter?.designation || 'Reporter', reporterId: r.reporter?.reporterId || '', cardNo: r.reporter?.cardNo || '', letterRefNo: r.reporter?.letterRefNo || '', bio: r.reporter?.bio || '',
       joiningDate: toDateInput(r.reporter?.joiningDate), validUpto: toDateInput(r.reporter?.validUpto), showMobileOnCard: r.reporter?.showMobileOnCard !== false,
       directPublish: Boolean(r.reporter?.permissions?.directPublish), canEditPublished: Boolean(r.reporter?.permissions?.canEditPublished), photo: r.reporter?.photo || '',
     });
@@ -117,8 +118,9 @@ export function AdminReporterDetail() {
   const changeStatus = async () => {
     setBusy('status');
     try {
-      await api.post(`/admin/reporters/${id}/status`, { status: statusModal, reason: reason || undefined });
+      const { data: d } = await api.post(`/admin/reporters/${id}/status`, { status: statusModal, reason: reason || undefined });
       toast.success(statusModal === 'active' ? 'Reporter activated' : `Reporter ${statusModal}`);
+      docsToast(d.documents);
       setStatusModal(null); setReason('');
       reload();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(''); }
@@ -131,10 +133,10 @@ export function AdminReporterDetail() {
       setPw(false); setNewPw('');
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(''); }
   };
-  const generate = async (type, reissue) => {
+  const generate = async (type) => {
     setBusy(type);
     try {
-      await api.post(`/admin/reporters/${id}/documents`, { type, reissue });
+      await api.post(`/admin/reporters/${id}/documents`, { type });
       toast.success(type === 'idcard' ? 'ID card generated' : 'Joining letter generated');
       reload();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(''); }
@@ -165,6 +167,8 @@ export function AdminReporterDetail() {
                 <Input label="Email" value={f.email} onChange={set('email')} />
                 <Input label="Mobile" value={f.mobile} onChange={set('mobile')} />
                 <Input label="Reporter ID" value={f.reporterId} onChange={set('reporterId')} hint={r.reporter?.reporterId ? undefined : 'Assigned automatically on approval'} />
+                <Input label="I-Card No." value={f.cardNo} onChange={(e) => set('cardNo')(e.target.value.replace(/\D/g, '').slice(0, 3))} inputMode="numeric" maxLength={3} placeholder="e.g. 012" hint={r.reporter?.cardNo ? 'Printed on the ID card. Regenerate the card after changing it.' : 'Leave blank to assign the next number automatically when the ID card is generated'} />
+                <Input label="Joining letter Ref. No." value={f.letterRefNo} onChange={set('letterRefNo')} placeholder="e.g. UPJSN/2026/0012" hint={r.reporter?.letterRefNo ? 'Printed on the joining letter. Type just the 4-digit number to keep the prefix and year. Regenerate the letter after changing it.' : 'Leave blank to assign the next number automatically when the letter is generated'} />
                 <Select label="Designation" value={f.designation} onChange={set('designation')}>{[...new Set([f.designation, ...DESIGNATIONS])].map((d) => <option key={d}>{d}</option>)}</Select>
                 <Select label="District" value={f.district} onChange={set('district')}>{UP_DISTRICTS.map((d) => <option key={d.en} value={d.en}>{d.en}</option>)}</Select>
                 <Input label="Reporting area" value={f.area} onChange={set('area')} />
@@ -212,7 +216,7 @@ export function AdminReporterDetail() {
                       <p className="flex items-center gap-2 font-semibold"><I className="size-5 text-brand" />{label}{cur && <Badge tone="green">v{cur.version} · {cur.number}</Badge>}</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         <a href={apiUrl(`/admin/reporters/${id}/documents/preview/${type}`)} target="_blank" rel="noopener"><Button size="sm" variant="outline" icon={Eye}>Preview</Button></a>
-                        <Button size="sm" icon={RefreshCw} loading={busy === type} onClick={() => generate(type, type === 'letter' && Boolean(cur))}>{cur ? 'Regenerate' : 'Generate'}</Button>
+                        <Button size="sm" icon={RefreshCw} loading={busy === type} onClick={() => generate(type)}>{cur ? 'Regenerate' : 'Generate'}</Button>
                         {cur && <a href={apiUrl(`/documents/${cur._id}/pdf?download=1`)}><Button size="sm" variant="dark" icon={Download}>Download</Button></a>}
                       </div>
                     </div>
@@ -241,19 +245,74 @@ export function AdminReporterDetail() {
         <p className="mb-3 text-sm">{statusModal === 'active' ? (r.reporter?.approvedAt ? 'The reporter will be able to log in again.' : 'A Reporter ID is assigned and the reporter is emailed that they can log in.') : 'The reporter is logged out and cannot use the reporter panel.'}</p>
         <Textarea label="Reason (optional, kept in the log)" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Modal>
-      <Modal open={pw} onClose={() => setPw(false)} title="Reset password" size="sm">
+      <Modal open={pw} onClose={() => { setPw(false); setNewPw(''); }} title="Reset password" size="sm">
         <div className="space-y-4">
           <Button className="w-full" variant="dark" loading={busy === 'pw'} onClick={() => resetPw(true)}>Email a secure reset link</Button>
           <p className="text-center text-sm text-muted">or set a new password</p>
-          <Input label="New password" value={newPw} onChange={(e) => setNewPw(e.target.value)} hint="At least 8 characters" />
-          <Button className="w-full" disabled={newPw.length < 8} loading={busy === 'pw'} onClick={() => resetPw(false)}>Set password</Button>
+          <form className="space-y-4" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (newPw.length >= 8 && busy !== 'pw') resetPw(false); }}>
+            {/* autoComplete="new-password" stops the browser filling in the admin's own saved password */}
+            <Input label="New password" name="reporter-new-password" type="text" autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              value={newPw} onChange={(e) => setNewPw(e.target.value)} hint={newPw && newPw.length < 8 ? `${8 - newPw.length} more character(s) needed` : 'At least 8 characters. Share it with the reporter securely.'} />
+            <Button type="submit" className="w-full" disabled={newPw.length < 8} loading={busy === 'pw'}>Set password</Button>
+          </form>
         </div>
       </Modal>
     </div>
   );
 }
 
-// =============================================================== ID CARD / JOINING LETTER MAKER
+// The server issues the ID card and joining letter automatically on first approval / admin creation
+function docsToast(documents) {
+  if (!documents) return;
+  const { idcard, letter } = documents;
+  const ok = [idcard?.number && `I-Card No. ${idcard.number}`, letter?.number && `Ref. No. ${letter.number}`].filter(Boolean);
+  if (ok.length) toast.success(`Issued automatically · ${ok.join(' · ')}`);
+  if (idcard?.error) toast.error(`ID card was not generated automatically: ${idcard.error}`);
+  if (letter?.error) toast.error(`Joining letter was not generated automatically: ${letter.error}`);
+}
+
+// Edit the number printed on the document (I-Card No. or joining letter Ref. No.) from the document maker
+const NUMBER_FIELDS = {
+  idcard: {
+    field: 'cardNo', label: 'I-Card No.', width: 'w-48', placeholder: 'Auto (3 digits)', inputMode: 'numeric', maxLength: 3,
+    clean: (v) => v.replace(/\D/g, '').slice(0, 3),
+    display: (v) => (v ? v.padStart(3, '0') : ''),
+  },
+  letter: {
+    field: 'letterRefNo', label: 'Ref. No.', width: 'w-64', placeholder: 'Auto, e.g. UPJSN/2026/0012', maxLength: 40,
+    clean: (v) => v.toUpperCase().replace(/[^A-Z0-9/-]/g, ''),
+    display: (v) => v.trim(),
+  },
+};
+
+function DocNumberEditor({ type, reporter, onSaved }) {
+  const cfg = NUMBER_FIELDS[type];
+  const saved = reporter?.reporter?.[cfg.field] || '';
+  const [val, setVal] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setVal(saved), [saved, reporter?._id]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { data: d } = await api.put(`/admin/reporters/${reporter._id}`, { [cfg.field]: val.trim() });
+      const now = d.reporter?.reporter?.[cfg.field];
+      toast.success(now ? `${cfg.label} set to ${now}` : `${cfg.label} will be assigned automatically`);
+      onSaved();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const doc = type === 'idcard' ? 'card' : 'letter';
+  return (
+    <div className="mb-3 flex flex-wrap items-end gap-2">
+      <div className={cfg.width}><Input label={cfg.label} value={val} onChange={(e) => setVal(cfg.clean(e.target.value))} inputMode={cfg.inputMode} maxLength={cfg.maxLength} placeholder={cfg.placeholder} /></div>
+      <Button size="sm" variant="outline" loading={busy} disabled={cfg.display(val) === saved} onClick={save}>Save number</Button>
+      <p className="w-full text-xs text-muted">
+        {saved ? `Saved numbers are printed on the ${doc}. Regenerate the ${doc} after changing it.` : 'Not set yet: the preview shows the next automatic number. Type one to use your own.'}
+        {type === 'letter' && ' You can type just the 4-digit number; the prefix and year are added for you.'}
+      </p>
+    </div>
+  );
+}
+
 export function DocumentMaker({ type }) {
   const [q, setQ] = useState('');
   const { data } = useFetch('/admin/reporters', { params: { status: 'active', q: q || undefined, limit: 50 } });
@@ -266,7 +325,7 @@ export function DocumentMaker({ type }) {
   const generate = async () => {
     setBusy(true);
     try {
-      await api.post(`/admin/reporters/${sel._id}/documents`, { type, reissue: type === 'letter' && Boolean(cur) });
+      await api.post(`/admin/reporters/${sel._id}/documents`, { type });
       toast.success(`${label} generated`);
       detail.reload();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -299,6 +358,7 @@ export function DocumentMaker({ type }) {
         )}>
           {sel ? (
             <>
+              {detail.data?.reporter && <DocNumberEditor type={type} reporter={detail.data.reporter} onSaved={() => { detail.reload(); setNonce(Date.now()); }} />}
               {cur && <p className="mb-3 text-sm text-muted">Current: v{cur.version}, no. {cur.number}, issued {enDate(cur.createdAt)}. The reporter can download it from their panel.</p>}
               <iframe key={nonce} title={`${label} preview`} src={`${apiUrl(`/admin/reporters/${sel._id}/documents/preview/${type}`)}#toolbar=0&view=FitH`} className={`w-full rounded border border-line bg-mist ${type === 'idcard' ? 'h-[560px]' : 'h-[760px]'}`} />
             </>

@@ -10,7 +10,12 @@ import Popup from '../../models/Popup.js';
 import Poll from '../../models/Poll.js';
 import Notice from '../../models/Notice.js';
 import Settings, { getSettings, clearSettingsCache } from '../../models/Settings.js';
-import { AuditLog, ContactMessage, CorrectionRequest } from '../../models/misc.js';
+import { AuditLog, ContactMessage, CorrectionRequest, DailyView, istDay } from '../../models/misc.js';
+import { viewCounter } from '../../services/views.js';
+import { archivePreview, runArchive } from '../../services/archive.js';
+import Rashifal, { RASHIS, RASHI_KEYS } from '../../models/Rashifal.js';
+import { cricket } from '../../services/live.js';
+import { LiveCache } from '../../models/misc.js';
 import { asyncHandler, ApiError } from '../../utils/ApiError.js';
 import { parse, paginate, pageMeta, escapeRegex, maskMobile, maskEmail } from '../../utils/validate.js';
 import { adminOnly } from '../../middleware/auth.js';
@@ -31,7 +36,8 @@ const optDate = z.coerce.date().optional().nullable().or(z.literal('').transform
 router.get('/dashboard', asyncHandler(async (_req, res) => {
   const now = new Date();
   const since = new Date(Date.now() - 13 * 864e5); since.setHours(0, 0, 0, 0);
-  const [articleStatus, reporterStatus, users, ads, popups, polls, notices, activity, pendingComments, corrections, messages, perDay, topArticles] = await Promise.all([
+  const monthStart = istDay(new Date(Date.now() - 29 * 864e5)); // last 30 days including today
+  const [articleStatus, reporterStatus, users, ads, popups, polls, notices, activity, pendingComments, corrections, messages, perDay, topArticles, counter, viewDays] = await Promise.all([
     Article.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
     User.aggregate([{ $match: { role: 'reporter' } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
     User.countDocuments({ role: 'user' }),
@@ -49,7 +55,11 @@ router.get('/dashboard', asyncHandler(async (_req, res) => {
       { $sort: { _id: 1 } },
     ]),
     Article.find({ status: 'published' }).select('language title slug views').sort({ views: -1 }).limit(5).lean(),
+    viewCounter(),
+    DailyView.find({ _id: { $gte: monthStart } }).sort({ _id: 1 }).lean(),
   ]);
+  const siteSettings = await getSettings();
+  const today = istDay();
   const a = Object.fromEntries(articleStatus.map((s) => [s._id, s.n]));
   const r = Object.fromEntries(reporterStatus.map((s) => [s._id, s.n]));
   const pollStates = polls.map((p) => pollState(p));
@@ -62,7 +72,78 @@ router.get('/dashboard', asyncHandler(async (_req, res) => {
     polls: { active: pollStates.filter((s) => s === 'active').length, closed: pollStates.filter((s) => s === 'closed').length },
     pendingComments, corrections, unreadMessages: messages,
     notices, activity, perDay, topArticles,
+    archive: { enabled: Boolean(siteSettings.archive?.enabled), months: siteSettings.archive?.afterMonths || 12 },
+    views: {
+      ...counter, // real, offset, displayed, show
+      today: viewDays.find((d) => d._id === today)?.views || 0,
+      last30: viewDays.reduce((x, d) => x + d.views, 0),
+      perDay: viewDays.map((d) => ({ _id: d._id, n: d.views })),
+    },
   });
+}));
+
+// ---------------------------------------------------------------------- daily rashifal
+const dateParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+router.get('/rashifal', asyncHandler(async (req, res) => {
+  const date = parse(dateParam, req.query.date || istDay());
+  const [doc, recent] = await Promise.all([
+    Rashifal.findOne({ date }).populate('updatedBy', 'name').lean(),
+    Rashifal.find().select('date updatedAt').sort({ date: -1 }).limit(14).lean(),
+  ]);
+  const prev = doc ? null : await Rashifal.findOne({ date: { $lt: date } }).sort({ date: -1 }).lean(); // to copy from
+  res.json({ date, signs: RASHIS, rashifal: doc, previous: prev, recent });
+}));
+router.put('/rashifal/:date', asyncHandler(async (req, res) => {
+  const date = parse(dateParam, req.params.date);
+  const { items } = parse(z.object({
+    items: z.array(z.object({ sign: z.enum(RASHI_KEYS), text: z.string().trim().max(1500).optional().default(''), textEn: z.string().trim().max(1500).optional().default(''), lucky: z.string().trim().max(200).optional().default('') })).max(12),
+  }), req.body);
+  const clean = items.map((i) => ({ sign: i.sign, text: cleanText(i.text), textEn: cleanText(i.textEn), lucky: cleanText(i.lucky) })).filter((i) => i.text || i.textEn);
+  const doc = await Rashifal.findOneAndUpdate({ date }, { $set: { items: clean, updatedBy: req.user._id } }, { new: true, upsert: true });
+  await audit(req, 'rashifal.update', { entity: 'Rashifal', entityId: date, summary: `Rashifal for ${date}: ${clean.length}/12 rashis` });
+  res.json({ rashifal: doc });
+}));
+router.delete('/rashifal/:date', asyncHandler(async (req, res) => {
+  const date = parse(dateParam, req.params.date);
+  await Rashifal.deleteOne({ date });
+  await audit(req, 'rashifal.delete', { entity: 'Rashifal', entityId: date, summary: `Deleted rashifal for ${date}` });
+  res.json({ ok: true });
+}));
+
+// Check the cricket API key now (clears the cached result first)
+router.post('/live/cricket-test', asyncHandler(async (_req, res) => {
+  await LiveCache.deleteOne({ _id: 'cricket' });
+  try {
+    const c = await cricket();
+    res.json({ ok: c.enabled, matches: c.matches?.length || 0, hitsToday: c.hitsToday, hitsLimit: c.hitsLimit, message: c.enabled ? 'Key works' : 'No API key saved' });
+  } catch (e) {
+    res.json({ ok: false, message: e.message });
+  }
+}));
+
+// ---------------------------------------------------------------------- automatic archive
+router.get('/archive', asyncHandler(async (_req, res) => res.json(await archivePreview())));
+
+// "Archive now": runs the archive straight away (even when the automatic run is off), up to 200 articles per click
+router.post('/archive/run', asyncHandler(async (req, res) => {
+  const r = await runArchive({ limit: 200, force: true });
+  await audit(req, 'article.archive', { entity: 'Article', summary: `Archived ${r.archived} old article(s), deleted ${r.imagesDeleted} image(s)` });
+  res.json({ ...r, ...(await archivePreview()) });
+}));
+
+// Edit the "Total views" number shown on the website. The admin types the number to show; it is stored as an offset
+// from the real count, so the shown number keeps growing with new reads.
+router.put('/view-counter', asyncHandler(async (req, res) => {
+  const d = parse(z.object({ displayed: z.coerce.number().int().min(0).max(1e12).optional(), show: z.boolean().optional() }), req.body);
+  const before = await viewCounter();
+  const set = {};
+  if (d.displayed !== undefined) set['viewCounter.offset'] = d.displayed - before.real;
+  if (d.show !== undefined) set['viewCounter.show'] = d.show;
+  await Settings.updateOne({ key: 'site' }, { $set: set }, { upsert: true });
+  clearSettingsCache();
+  const after = await viewCounter();
+  await audit(req, 'settings.view-counter', { entity: 'Settings', summary: `Total views counter: ${before.displayed} → ${after.displayed}${d.show !== undefined ? `, ${d.show ? 'shown' : 'hidden'} on website` : ''}` });
+  res.json({ views: after });
 }));
 
 // ====================================================================== USERS & ADMINS
@@ -346,7 +427,8 @@ router.delete('/notices/:id', asyncHandler(async (req, res) => {
 router.get('/settings', asyncHandler(async (_req, res) => res.json({ settings: await getSettings({ fresh: true }) })));
 router.put('/settings', asyncHandler(async (req, res) => {
   const body = { ...req.body };
-  for (const k of ['_id', 'key', 'createdAt', 'updatedAt', '__v']) delete body[k];
+  // viewCounter is edited from the dashboard (PUT /view-counter): a stale copy from the settings form must not overwrite it
+  for (const k of ['_id', 'key', 'createdAt', 'updatedAt', '__v', 'viewCounter', 'dbVersion']) delete body[k];
   const s = await Settings.findOneAndUpdate({ key: 'site' }, { $set: body }, { new: true, upsert: true, runValidators: true });
   clearSettingsCache();
   await audit(req, 'settings.update', { entity: 'Settings', summary: `Updated: ${Object.keys(body).join(', ')}` });

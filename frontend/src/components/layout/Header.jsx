@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { Link, NavLink, useLang, useLangNavigate, catName } from '../../i18n';
 import LanguageSwitch from './LanguageSwitch';
-import { Search, Menu, X, House, UserRound, ChevronDown, LogOut, LayoutDashboard } from 'lucide-react';
+import { Search, Menu, X, House, UserRound, ChevronDown, LogOut, LayoutDashboard, KeyRound } from 'lucide-react';
 import { useSite } from '../../context/SiteContext';
 import { useAuth, homeFor } from '../../context/AuthContext';
 import { todayHi } from '../../lib/format';
 import NotificationBell from './NotificationBell';
 import SocialLinks from './SocialLinks';
+import TotalViews from './TotalViews';
 import { cx } from '../ui';
 
 function SearchBox({ className, onDone, autoFocus }) {
@@ -45,12 +46,19 @@ function AccountMenu() {
       {open && (
         <div className="absolute right-0 z-[60] mt-2 w-52 overflow-hidden rounded-lg border border-line bg-white py-1 shadow-xl">
           <Link to={homeFor(user)} onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-mist"><LayoutDashboard className="size-4" />{user.role === 'admin' ? 'Admin panel' : user.role === 'reporter' ? t('रिपोर्टर पैनल', 'Reporter panel') : t('मेरा खाता', 'My account')}</Link>
+          <Link to={{ admin: '/admin/profile', reporter: '/reporter/profile' }[user.role] || '/account/profile'} onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-mist"><KeyRound className="size-4" />{t('प्रोफ़ाइल व पासवर्ड', 'Profile & password')}</Link>
           <button type="button" onClick={async () => { await logout(); setOpen(false); nav('/'); }} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-mist"><LogOut className="size-4" />{t('लॉग आउट', 'Log out')}</button>
         </div>
       )}
     </div>
   );
 }
+
+// Live widget pages (weather, cricket, market, rashifal)
+const LIVE_LINKS = (t) => [
+  ['/cricket', t('लाइव क्रिकेट स्कोर', 'Live cricket score')], ['/market', t('शेयर बाज़ार, सोना-चांदी', 'Market, gold & silver')],
+  ['/weather', t('मौसम', 'Weather')], ['/rashifal', t('आज का राशिफल', "Today's horoscope")],
+];
 
 export default function Header() {
   const { settings, categories } = useSite();
@@ -69,8 +77,10 @@ export default function Header() {
           <div className="flex min-w-0 items-center gap-3">
             <LanguageSwitch className="shrink-0" />
             <p className="hidden truncate sm:block">{todayHi()}</p>
+            <TotalViews className="hidden border-l border-white/20 pl-3 text-white/85 lg:inline-flex" />
           </div>
           <div className="flex items-center gap-3">
+            {settings.advertiseEnabled && <Link to="/advertise" className="font-semibold text-marigold hover:underline">{t('विज्ञापन दें', 'Advertise')}</Link>}
             <Link to="/reporter-register" className="hidden font-semibold text-marigold hover:underline sm:inline">{t('रिपोर्टर बनें', 'Become a reporter')}</Link>
             <Link to="/polls" className="hidden hover:text-white md:inline">{t('पोल', 'Polls')}</Link>
             <Link to="/events" className="hidden hover:text-white md:inline">{t('सूचनाएं', 'Notices')}</Link>
@@ -117,6 +127,16 @@ export default function Header() {
               </li>
             ))}
             <li><NavLink to="/districts" className={({ isActive }) => cx('flex h-full items-center whitespace-nowrap px-3 py-2.5 font-display text-[1.12rem] font-semibold hover:bg-brand-700', isActive && 'bg-brand-700 text-marigold')}>{t('ज़िले', 'Districts')}</NavLink></li>
+            <li><NavLink to="/rashifal" className={({ isActive }) => cx('flex h-full items-center whitespace-nowrap px-3 py-2.5 font-display text-[1.12rem] font-semibold hover:bg-brand-700', isActive && 'bg-brand-700 text-marigold')}>{t('राशिफल', 'Horoscope')}</NavLink></li>
+            <li className="group relative">
+              <span tabIndex={0} className="flex h-full cursor-default items-center gap-0.5 whitespace-nowrap px-3 py-2.5 font-display text-[1.12rem] font-semibold hover:bg-brand-700 max-lg:hidden">
+                <span className="live-dot mr-1 bg-marigold" />{t('लाइव', 'Live')}<ChevronDown className="size-4 opacity-70" />
+              </span>
+              <ul className="invisible absolute right-0 top-full z-50 min-w-48 border-t-[3px] border-marigold bg-white py-1 text-ink opacity-0 shadow-xl transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 max-lg:hidden">
+                {LIVE_LINKS(t).map(([to, l]) => <li key={to}><Link to={to} className="block px-4 py-2 font-display text-[1.05rem] font-semibold hover:bg-mist hover:text-brand">{l}</Link></li>)}
+              </ul>
+            </li>
+            {LIVE_LINKS(t).filter(([to]) => to !== '/rashifal').map(([to, l]) => <li key={to} className="lg:hidden"><NavLink to={to} className={({ isActive }) => cx('flex h-full items-center whitespace-nowrap px-3 py-2.5 font-display text-[1.12rem] font-semibold hover:bg-brand-700', isActive && 'bg-brand-700 text-marigold')}>{l}</NavLink></li>)}
           </ul>
         </div>
       </nav>
@@ -138,6 +158,7 @@ export default function Header() {
                   {c.children?.map((ch) => <Link key={ch._id} to={`/category/${ch.slug}`} className="block py-1.5 pl-9 pr-5 text-[0.98rem] text-ink-2 hover:bg-mist">{catName(ch, lang)}</Link>)}
                 </li>
               ))}
+              {LIVE_LINKS(t).map(([to, l]) => <li key={to}><Link to={to} className="block px-5 py-2.5 font-display text-xl font-semibold hover:bg-mist">{l}</Link></li>)}
               {[['/districts', t('ज़िलेवार ख़बरें', 'District news')], ['/polls', t('पोल', 'Polls')], ['/events', t('सूचनाएं व कार्यक्रम', 'Notices & events')], ['/reporter-register', t('रिपोर्टर बनें', 'Become a reporter')], ['/about', t('हमारे बारे में', 'About us')], ['/contact', t('संपर्क करें', 'Contact us')]].map(([to, l]) => <li key={to}><Link to={to} className="block px-5 py-2.5 font-display text-xl font-semibold hover:bg-mist">{l}</Link></li>)}
             </ul>
             <div className="border-t border-line px-5 py-4"><SocialLinks itemClass="text-ink hover:bg-mist" iconClass="size-5" /></div>
